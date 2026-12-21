@@ -1,0 +1,18 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: Montserrat, "Noto Sans TC", sans-serif;
+  --color-brand: #0957c3;
+  --color-brand-dark: #074ba8;
+}
+
+@layer components {
+  .btn { @apply inline-flex h-10 items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-white px-4 text-sm font-medium text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50; }
+  .btn-primary { @apply border-brand bg-brand text-white hover:bg-brand-dark; }
+  .btn-danger { @apply border-rose-300 text-rose-700 hover:bg-rose-50; }
+  .input { @apply h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-brand focus:ring-3 focus:ring-brand/20 focus:outline-none aria-invalid:border-rose-500; }
+  textarea.input { @apply h-auto py-2 leading-relaxed; }
+  .card { @apply rounded-2xl border border-slate-200 bg-white p-5; }
+  .label { @apply mb-1.5 block text-sm font-medium text-slate-700; }
+  .muted { @apply text-sm text-slate-500; }
+}

@@ -1,0 +1,71 @@
+import { StrictMode } from 'react'
+import { createRoot } from 'react-dom/client'
+import { createHashHistory, createRootRoute, createRoute, createRouter, Outlet, RouterProvider } from '@tanstack/react-router'
+import './index.css'
+import { OfficialHome } from './pages/site/OfficialHome.tsx'
+import { StaffLayout } from './pages/staff/StaffLayout.tsx'
+import { StaffNew } from './pages/staff/StaffNew.tsx'
+import { StaffOrder } from './pages/staff/StaffOrder.tsx'
+import { StaffOrderList } from './pages/staff/StaffOrderList.tsx'
+import { DemoToolbar } from './pages/DemoToolbar.tsx'
+import { Inbox } from './pages/support/Inbox.tsx'
+import { SupportLogin } from './pages/support/Login.tsx'
+import { SupportOrder } from './pages/support/Order.tsx'
+import { SupportLayout } from './pages/support/SupportLayout.tsx'
+
+const rootRoute = createRootRoute({
+  component: () => (
+    <>
+      <Outlet />
+      <DemoToolbar />
+    </>
+  ),
+})
+
+const home = createRoute({ getParentRoute: () => rootRoute, path: '/', component: OfficialHome })
+
+// 登入頁沒有頂部列（標題壓在底圖上），所以不放在支援服務的版面裡
+const supportLogin = createRoute({
+  getParentRoute: () => rootRoute,
+  path: 'support',
+  validateSearch: (s: Record<string, unknown>): { orderNo?: string } => ({ orderNo: typeof s.orderNo === 'string' ? s.orderNo : undefined }),
+  component: SupportLogin,
+})
+const support = createRoute({ getParentRoute: () => rootRoute, id: 'support-pages', component: SupportLayout })
+const supportRoutes = [
+  createRoute({
+    getParentRoute: () => support,
+    path: 'support/orders/$orderNo',
+    // demo：從後台「用客戶身分打開」時略過驗證，只有示範用
+    validateSearch: (s: Record<string, unknown>): { demo?: boolean } => ({ demo: s.demo === true ? true : undefined }),
+    component: SupportOrder,
+  }),
+  createRoute({ getParentRoute: () => support, path: 'inbox', component: Inbox }),
+]
+
+const staff = createRoute({ getParentRoute: () => rootRoute, path: 'staff', component: StaffLayout })
+const staffRoutes = [
+  createRoute({ getParentRoute: () => staff, path: '/', component: StaffOrderList }),
+  createRoute({ getParentRoute: () => staff, path: 'orders/$orderNo', component: StaffOrder }),
+  createRoute({ getParentRoute: () => staff, path: 'new', component: StaffNew }),
+]
+
+const router = createRouter({
+  routeTree: rootRoute.addChildren([home, supportLogin, support.addChildren(supportRoutes), staff.addChildren(staffRoutes)]),
+  // GitHub Pages 是靜態主機，重新整理子路徑會 404，所以用 hash 路由
+  history: createHashHistory(),
+  // 換頁時捲回頂端
+  scrollRestoration: true,
+})
+
+declare module '@tanstack/react-router' {
+  interface Register {
+    router: typeof router
+  }
+}
+
+createRoot(document.getElementById('root') as HTMLElement).render(
+  <StrictMode>
+    <RouterProvider router={router} />
+  </StrictMode>,
+)
