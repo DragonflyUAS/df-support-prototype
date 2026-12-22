@@ -1,7 +1,7 @@
 import { isValidElement, type ReactNode, useId, useState } from 'react'
 import type { CustomerOrderView } from './domain/order-view.ts'
 
-export const LINE_URL = 'https://line.me/R/ti/p/@dragonflyuas'
+export const LINE_URL = 'https://page.line.me/315wouhs'
 
 const PHASE_COLOR: Record<CustomerOrderView['phase'], string> = {
   filling: 'bg-amber-100 text-amber-800',

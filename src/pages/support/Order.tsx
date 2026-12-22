@@ -76,13 +76,18 @@ function OrderPage({ view }: { view: CustomerOrderView }) {
       <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-4 px-4 py-4 md:min-h-0">
         <section className="card grid gap-3 p-3">
           <div className="grid gap-0.5 px-1">
-            {account?.org === view.org && (
-              <Link to="/support/orders" className="w-fit text-sm text-slate-500 hover:text-slate-900">
-                ← 申請歷史
-              </Link>
-            )}
-            <h1 className="flex flex-wrap gap-x-3 text-base text-slate-900">
-              {view.org}
+            {/* 用企業帳戶登入的，組織名稱連回申請歷史 */}
+            <h1 className="flex flex-wrap gap-x-2 text-base text-slate-900">
+              {account?.org === view.org ? (
+                <Link to="/support/orders" className="text-brand hover:underline">
+                  {view.org}
+                </Link>
+              ) : (
+                view.org
+              )}
+              <span aria-hidden="true" className="text-slate-400">
+                /
+              </span>
               <span className="font-mono">{view.orderNo}</span>
             </h1>
           </div>
@@ -282,10 +287,8 @@ function ProgressPanel({ view }: { view: CustomerOrderView }) {
   const last = view.timeline.length - 1
   return (
     <div className="grid gap-6">
-      {/* 目前進度做成膠囊，預計完成日接在旁邊 */}
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+      <div>
         <StatusTag view={view} />
-        {view.eta && <span className="text-sm text-slate-600">{view.etaChanged ? `預計完成日改為 ${view.eta}` : `預計 ${view.eta} 完成`}</span>}
       </div>
       <ol className="ml-1.5 border-l border-slate-200">
         {view.timeline.map((t, i) => (

@@ -14,8 +14,7 @@ export const useAccounts = () => useDb().accounts
 export function useStaffOrders() {
   const db = useDb()
   return useMemo(() => {
-    const now = new Date()
-    return [...db.orders].reverse().map((o) => ({ order: o, view: toCustomerView(o, now) }))
+    return [...db.orders].reverse().map((o) => ({ order: o, view: toCustomerView(o) }))
   }, [db])
 }
 

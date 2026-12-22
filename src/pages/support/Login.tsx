@@ -17,16 +17,16 @@ const STEPS = [
     title: 'LINE 聯繫客服',
     text: (
       <>
-        加入官方 LINE{' '}
+        加入
         <a href={LINE_URL} target="_blank" rel="noreferrer" className={textLink}>
-          @dragonflyuas
+          官方 LINE
         </a>
-        ，說明設備的狀況。
+        ，告訴客服設備型號、異常狀況和你的 email。
       </>
     ),
   },
-  { title: '拿到保修單號', text: '客服確認後建立保修單，把單號傳給你。' },
-  { title: '登入填寫報修資料', text: '在上方輸入單號，驗證碼會寄到你留給客服的 email。' },
+  { title: '取得保修單號', text: '客服確認後建立保修單，在 LINE 把單號傳給你。' },
+  { title: '填寫報修資料', text: '登入填完送出，之後在這裡查詢維修進度。' },
 ]
 
 /**
@@ -67,7 +67,7 @@ export function SupportLogin() {
     e.preventDefault()
     const no = loginId(input)
     if (!no) {
-      setError('請輸入組織帳號或保修單號')
+      setError('請輸入 email 或保修單號')
       return
     }
     // 關掉對話框再按送出：還在倒數就不重寄，打開對話框繼續輸入同一組碼
@@ -129,14 +129,14 @@ export function SupportLogin() {
 
         <form noValidate onSubmit={sendCode} className="mt-[clamp(1.25rem,3.5vh,2rem)]">
           <label htmlFor="login-id" className="mb-3 block text-white/85">
-            帳號登入或輸入保修單號
+            登入查詢保修進度
           </label>
           {/* 霧化底參考官網首頁的頂部導覽列 */}
           <div className="flex h-14 items-center gap-2 rounded-full border border-white/50 bg-[#f9faf9]/75 pr-1.5 pl-6 shadow-[4px_4px_16px_#0000001f] backdrop-blur-[40px] focus-within:ring-3 focus-within:ring-white/40">
             <input
               id="login-id"
               className="h-full min-w-0 flex-1 bg-transparent text-base text-slate-900 placeholder:text-slate-500 focus:outline-none"
-              placeholder="組織帳號或保修單號"
+              placeholder="輸入 email 或保修單號"
               autoComplete="username"
               autoCapitalize="characters"
               spellCheck={false}
@@ -178,7 +178,7 @@ export function SupportLogin() {
               setError('')
             }}
           >
-            {/* 毛玻璃放在內層：dialog 本身有 backdrop-filter 的話，裡面的示範工具列會以 dialog 為定位基準，貼不到畫面右緣 */}
+            {/* 毛玻璃放在內層：dialog 本身有 backdrop-filter 的話，裡面的示範工具按鈕會以 dialog 為定位基準，到不了畫面右下角 */}
             <div className="rounded-lg border border-white/50 bg-[#f9faf9]/85 p-5 text-slate-800 shadow-[4px_4px_16px_#0000001f] backdrop-blur-[40px]">
             <div className="flex items-center justify-between gap-4">
               <h2 id="otp-title" className="text-lg font-semibold text-slate-900">
@@ -262,7 +262,7 @@ export function SupportLogin() {
               </button>
             </p>
             </div>
-            {/* modal 開著時 dialog 外面的東西都點不到、也被背景蓋住，示範工具列要在 dialog 裡再放一份 */}
+            {/* modal 開著時 dialog 外面的東西都點不到、也被背景蓋住，示範工具要在 dialog 裡再放一份 */}
             <DemoToolbar />
           </dialog>
         )}

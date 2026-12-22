@@ -3,13 +3,10 @@
  * 客戶端畫面只拿得到 CustomerOrderView：經手人、內部狀態、原廠細節、後台紀錄都不會出現在這裡。
  */
 import type { AccidentReport, CustomerAction, Finding, InternalStatus, RepairInfo, RepairOrder } from './order.ts'
-import { allowedCustomerActions, isNotRepaired, repairedNothing, ymd } from './order.ts'
+import { allowedCustomerActions, isNotRepaired, repairedNothing } from './order.ts'
 
 /** 保修單頁的三個分頁：客戶寫的東西、進度歷程、檢測和維修的結果 */
 export type OrderTab = 'apply' | 'progress' | 'result'
-
-// 預計完成日只在收件後、交還前有意義
-const IN_SERVICE = new Set<InternalStatus>(['inspecting', 'awaiting_quote_reply', 'waiting_parts', 'at_manufacturer', 'repairing'])
 
 /** 目前進度：客戶要做什麼、在等什麼。後台狀態名稱（例如「送原廠」）不直接給客戶看 */
 const HEADLINE: Record<InternalStatus, string> = {
@@ -51,9 +48,6 @@ export interface CustomerOrderView {
   headline: string
   /** 申請歷史用來分組（處理中、已結束）和決定狀態標籤的顏色 */
   phase: 'filling' | 'active' | 'done' | 'cancelled'
-  eta?: string
-  /** 等料、等原廠時預計完成日會改，畫面寫「預計完成日改為」 */
-  etaChanged: boolean
   blocks: Block[]
   /** 待辦：要等客戶做了這張單才會往下走。通知信和後台列表用 */
   todos: string[]
@@ -93,11 +87,9 @@ function blocksFor(o: RepairOrder): Block[] {
   ]
 }
 
-export function toCustomerView(o: RepairOrder, now: Date): CustomerOrderView {
+export function toCustomerView(o: RepairOrder): CustomerOrderView {
   const blocks = blocksFor(o)
   const filling = allowedCustomerActions(o).includes('submit_info')
-  // 等客戶回覆報價拖過原本的預計完成日，那個日期已經不準，不顯示
-  const staleEta = o.status === 'awaiting_quote_reply' && !!o.eta && ymd(now) > o.eta
 
   return {
     orderNo: o.orderNo,
@@ -106,8 +98,6 @@ export function toCustomerView(o: RepairOrder, now: Date): CustomerOrderView {
     createdAt: o.createdAt,
     headline: headlineFor(o),
     phase: filling ? 'filling' : o.status === 'cancelled' ? 'cancelled' : o.status === 'delivered' ? 'done' : 'active',
-    eta: IN_SERVICE.has(o.status) && !staleEta ? o.eta : undefined,
-    etaChanged: o.status === 'waiting_parts' || o.status === 'at_manufacturer',
     blocks,
     todos: filling ? ['填寫報修資料'] : [],
     defaultTab: filling ? 'apply' : 'progress',
@@ -126,11 +116,11 @@ export function toCustomerView(o: RepairOrder, now: Date): CustomerOrderView {
  * 後台的改動讓客戶看到的內容變了，就寄一封信。客戶自己的操作不寄。
  * 信的內容是這次新增、客戶看得到的進度紀錄，再加上目前的待辦。
  */
-export function notificationFor(before: RepairOrder | undefined, after: RepairOrder, now: Date) {
+export function notificationFor(before: RepairOrder | undefined, after: RepairOrder) {
   const lines = after.events
     .slice(before?.events.length ?? 0)
     .flatMap((e) => (e.by === 'staff' && e.customerText ? [e.customerText] : []))
   if (!lines.length) return undefined
-  const todos = toCustomerView(after, now).todos.map((t) => `需要你處理：${t}`)
+  const todos = toCustomerView(after).todos.map((t) => `需要你處理：${t}`)
   return { subject: `保修單 ${after.orderNo}：${lines.at(-1)}`, lines: [...lines, ...todos] }
 }

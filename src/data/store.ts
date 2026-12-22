@@ -11,7 +11,7 @@ import { seedOrders } from '../domain/seed.ts'
 
 // ponytail: 單一 JSON、沒有並發控制；兩個視窗同時寫會以後寫的為準，示範夠用，接真的後端時整層換掉
 // 資料結構或種子資料改了就換 key，舊瀏覽器裡的示範資料會重新播種
-const KEY = 'df-support-prototype/v12'
+const KEY = 'df-support-prototype/v13'
 
 export interface Notification {
   id: string
@@ -93,7 +93,7 @@ export const useDb = () => useSyncExternalStore(subscribe, () => db)
 export const getDb = () => db
 
 function notify(before: RepairOrder | undefined, after: RepairOrder, now: Date): Notification[] {
-  const n = notificationFor(before, after, now)
+  const n = notificationFor(before, after)
   return n ? [{ id: crypto.randomUUID(), at: now.toISOString(), orderNo: after.orderNo, to: after.email, ...n }] : []
 }
 

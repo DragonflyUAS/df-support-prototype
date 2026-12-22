@@ -5,7 +5,7 @@ import { Link, useParams } from '@tanstack/react-router'
 import { type ReactNode, useState } from 'react'
 import { staffAct, useStaffOrder } from '../../data/staff-api.ts'
 import type { Finding, RepairOrder, StaffAction } from '../../domain/order.ts'
-import { accidentPrefill, addDays, allowedStaffActions, INTERNAL_STATUS_LABEL, needsNewSerial } from '../../domain/order.ts'
+import { accidentPrefill, allowedStaffActions, INTERNAL_STATUS_LABEL, needsNewSerial } from '../../domain/order.ts'
 import type { CustomerOrderView } from '../../domain/order-view.ts'
 import { CopyButton, dateTime, Field, Row } from '../../ui.tsx'
 import { AccidentForm, AccidentView } from '../support/AccidentForm.tsx'
@@ -56,7 +56,6 @@ function StaffOrderPage({ order: o, view }: { order: RepairOrder; view: Customer
               <CopyButton text={o.email} label="email" />
             </Row>
             <Row label="建單">{dateTime(o.createdAt)}</Row>
-            {o.eta && <Row label="預計完成">{o.eta}</Row>}
           </dl>
         </Panel>
 
@@ -137,7 +136,6 @@ function StaffOrderPage({ order: o, view }: { order: RepairOrder; view: Customer
         >
           <p className="text-xs text-slate-500">報修進度</p>
           <p className="text-2xl font-bold text-slate-900">{view.headline}</p>
-          {view.eta && <p className="text-sm text-slate-600">{view.etaChanged ? `預計完成日改為 ${view.eta}` : `預計 ${view.eta} 完成`}</p>}
           {view.todos.length > 0 && <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">需要客戶處理：{view.todos.join('、')}</p>}
           <p className="mt-4 text-xs text-slate-500">報修申請</p>
           <ul className="mt-1 grid gap-2">
@@ -157,7 +155,6 @@ function StaffOrderPage({ order: o, view }: { order: RepairOrder; view: Customer
 }
 
 function Actions({ order: o, allowed, act }: { order: RepairOrder; allowed: StaffAction['type'][]; act: (a: StaffAction) => void }) {
-  const [eta, setEta] = useState(() => addDays(new Date(), 7))
   const [newSerial, setNewSerial] = useState('')
   const [trackingNo, setTrackingNo] = useState('')
   const has = (t: StaffAction['type']) => allowed.includes(t)
@@ -166,18 +163,12 @@ function Actions({ order: o, allowed, act }: { order: RepairOrder; allowed: Staf
       {label}
     </button>
   )
-  const etaInput = (
-    <Field label="預計完成日" required className="w-44">
-      <input type="date" className="input" required aria-invalid={!eta} value={eta} onChange={(e) => setEta(e.target.value)} />
-    </Field>
-  )
 
   const groups: ReactNode[] = []
   if (has('receive')) {
     groups.push(
       <div key="receive" className="flex flex-wrap items-end gap-3">
-        {etaInput}
-        {button('已收件，開始檢測', { type: 'receive', eta }, 'btn-primary', !eta)}
+        {button('已收件，開始檢測', { type: 'receive' }, 'btn-primary')}
       </div>,
     )
   }
@@ -209,9 +200,8 @@ function Actions({ order: o, allowed, act }: { order: RepairOrder; allowed: Staf
   if (has('wait_parts') || has('send_to_manufacturer')) {
     groups.push(
       <div key="delay" className="flex flex-wrap items-end gap-3">
-        {etaInput}
-        {button('等料', { type: 'wait_parts', eta }, '', !eta)}
-        {button('送原廠', { type: 'send_to_manufacturer', eta }, '', !eta)}
+        {button('等料', { type: 'wait_parts' })}
+        {button('送原廠', { type: 'send_to_manufacturer' })}
       </div>,
     )
   }

@@ -2,7 +2,7 @@
  * 示範資料：幾張停在不同階段的保修單。每張都用真的狀態轉換一步步推出來，跟手動操作的結果一致。
  */
 import type { CustomerAction, NewOrderInput, RepairInfo, RepairOrder, StaffAction } from './order.ts'
-import { addDays, applyCustomerAction, applyStaffAction, createOrder, DAY, orderNoFor, STANDARD_KIT } from './order.ts'
+import { applyCustomerAction, applyStaffAction, createOrder, DAY, orderNoFor, STANDARD_KIT } from './order.ts'
 
 type Step = [daysAgo: number, by: 'staff', a: StaffAction] | [daysAgo: number, by: 'customer', a: CustomerAction]
 
@@ -80,7 +80,7 @@ export function seedOrders(now: Date): RepairOrder[] {
       40,
       [
         [39, 'customer', { type: 'submit_info', accident: SAMPLE_ACCIDENT, info: info({ unit: '特種搜救大隊', name: '黃柏翰', address: fireAddress, kind: 'kit', serial: 'SkydioX10-1288', kitItems: kitX10, description: '搜索訓練時失去 GPS 訊號後墜地，右前機臂斷裂。', inFlight: true, flightLog: 'IMG_0932.jpg', accident: true }) }],
-        [36, 'staff', { type: 'receive', eta: addDays(ago(now, 36), 10) }],
+        [36, 'staff', { type: 'receive' }],
         [33, 'staff', { type: 'submit_inspection', findings: [{ target: '飛行器', finding: '右前機臂斷裂、機身有撞擊痕跡，屬事故損壞，不在保固範圍', coverage: 'paid', resolution: 'replace' }] }],
         [31, 'staff', { type: 'record_quote_reply', reply: 'accepted' }],
         [28, 'staff', { type: 'complete_repair', newSerial: 'SkydioX10-8899' }],
@@ -96,7 +96,7 @@ export function seedOrders(now: Date): RepairOrder[] {
       25,
       [
         [24, 'customer', { type: 'submit_info', info: info({ name: '黃郁婷', address: '嘉義縣民雄鄉建國路二段 120 號', part: '遙控器', serial: 'X10CTRL-2002', description: '遙控器開機後螢幕閃爍，無法連線飛行器。' }) }],
-        [21, 'staff', { type: 'receive', eta: addDays(ago(now, 21), 7) }],
+        [21, 'staff', { type: 'receive' }],
         [18, 'staff', { type: 'submit_inspection', findings: [{ target: '遙控器', finding: '螢幕排線鬆脫', coverage: 'warranty', resolution: 'repair' }] }],
         [15, 'staff', { type: 'complete_repair' }],
         [2, 'staff', { type: 'dispatch', trackingNo: '9012-3456-1234' }],
@@ -110,20 +110,20 @@ export function seedOrders(now: Date): RepairOrder[] {
       20,
       [
         [19, 'customer', { type: 'submit_info', info: info({ unit: '保安警察大隊', name: '王俊傑', address: '臺中市西屯區文心路二段 588 號', model: 'Skydio X2E', kind: 'kit', serial: 'X2E-55102', kitItems: STANDARD_KIT['Skydio X2E'], description: '懸停時馬達出現異音，降落後無法開機。', inFlight: true, accident: false }) }],
-        [17, 'staff', { type: 'receive', eta: addDays(ago(now, 17), 7) }],
+        [17, 'staff', { type: 'receive' }],
         [14, 'staff', { type: 'submit_inspection', findings: [{ target: '飛行器', finding: '主板無法開機，需要原廠檢修', coverage: 'warranty', resolution: 'repair' }] }],
-        [10, 'staff', { type: 'send_to_manufacturer', eta: addDays(now, 10) }],
+        [10, 'staff', { type: 'send_to_manufacturer' }],
       ],
       now,
     ),
-    // 處理中：有自費項目，等客戶回覆報價，已經超過預計完成日
+    // 處理中：有自費項目，等客戶回覆報價
     play(
       4,
       { org: '昱晟電力工程股份有限公司', email: 'chienhung.lin@example.com' },
       12,
       [
         [11, 'customer', { type: 'submit_info', info: info({ name: '林建宏', address: '桃園市中壢區中華路二段 386 號', part: '電池', serial: 'C2010202D3DF0203', description: '電池充飽後飛行 5 分鐘就低電量警示。' }) }],
-        [8, 'staff', { type: 'receive', eta: addDays(ago(now, 8), 7) }],
+        [8, 'staff', { type: 'receive' }],
         [6, 'staff', { type: 'submit_inspection', findings: [{ target: '電池', finding: '電池芯老化，保固已到期', coverage: 'paid', resolution: 'replace' }] }],
       ],
       now,
@@ -142,7 +142,7 @@ export function seedOrders(now: Date): RepairOrder[] {
       6,
       [
         [5, 'customer', { type: 'submit_info', info: info({ unit: '第三救災救護大隊', name: '陳雅婷', address: '新北市三重區重新路四段 97 號', part: '電池', serial: 'C2010202D3DF0417', description: '電池無法充電，充電器燈號不亮。' }) }],
-        [3, 'staff', { type: 'receive', eta: addDays(ago(now, 3), 7) }],
+        [3, 'staff', { type: 'receive' }],
       ],
       now,
     ),
@@ -163,7 +163,7 @@ export function seedOrders(now: Date): RepairOrder[] {
       48,
       [
         [47, 'customer', { type: 'submit_info', info: info({ unit: '第三救災救護大隊', name: '陳雅婷', address: '新北市三重區重新路四段 97 號', part: '遙控器', serial: 'X10CTRL-0712', description: '搖桿回中不準，飛行器會自己往左飄。' }) }],
-        [44, 'staff', { type: 'receive', eta: addDays(ago(now, 44), 7) }],
+        [44, 'staff', { type: 'receive' }],
         [42, 'staff', { type: 'submit_inspection', findings: [{ target: '遙控器', finding: '左搖桿模組磨損', coverage: 'warranty', resolution: 'repair' }] }],
         [39, 'staff', { type: 'complete_repair' }],
         [38, 'staff', { type: 'dispatch', trackingNo: '8123-4567-0091' }],
@@ -188,7 +188,7 @@ export function seedOrders(now: Date): RepairOrder[] {
       85,
       [
         [84, 'customer', { type: 'submit_info', info: info({ unit: '第三救災救護大隊', name: '陳雅婷', address: '新北市三重區重新路四段 97 號', part: '電池', serial: 'C2010202D3DF0388', description: '續航只剩一半。' }) }],
-        [81, 'staff', { type: 'receive', eta: addDays(ago(now, 81), 7) }],
+        [81, 'staff', { type: 'receive' }],
         [79, 'staff', { type: 'submit_inspection', findings: [{ target: '電池', finding: '電池芯老化，保固已到期', coverage: 'paid', resolution: 'replace' }] }],
         [76, 'staff', { type: 'record_quote_reply', reply: 'declined' }],
         [75, 'staff', { type: 'dispatch' }],
@@ -203,9 +203,9 @@ export function seedOrders(now: Date): RepairOrder[] {
       118,
       [
         [117, 'customer', { type: 'submit_info', info: info({ unit: '特種搜救大隊', name: '黃柏翰', address: fireAddress, kind: 'kit', serial: 'SkydioX10-0964', kitItems: kitX10, description: '熱像鏡頭無畫面。' }) }],
-        [114, 'staff', { type: 'receive', eta: addDays(ago(now, 114), 7) }],
+        [114, 'staff', { type: 'receive' }],
         [112, 'staff', { type: 'submit_inspection', findings: [{ target: '酬載鏡頭 VT-300Z', finding: '熱像模組故障，需原廠更換', coverage: 'warranty', resolution: 'repair' }] }],
-        [110, 'staff', { type: 'send_to_manufacturer', eta: addDays(ago(now, 110), 21) }],
+        [110, 'staff', { type: 'send_to_manufacturer' }],
         [92, 'staff', { type: 'manufacturer_returned' }],
         [91, 'staff', { type: 'complete_repair' }],
         [90, 'staff', { type: 'dispatch', trackingNo: '7345-1288-6620' }],
@@ -220,10 +220,10 @@ export function seedOrders(now: Date): RepairOrder[] {
       150,
       [
         [149, 'customer', { type: 'submit_info', info: info({ unit: '第三救災救護大隊', name: '陳雅婷', address: '新北市三重區重新路四段 97 號', part: '飛行器', serial: 'SkydioX10-0521', description: '螺旋槳馬達異音。' }) }],
-        [146, 'staff', { type: 'receive', eta: addDays(ago(now, 146), 7) }],
+        [146, 'staff', { type: 'receive' }],
         [144, 'staff', { type: 'submit_inspection', findings: [{ target: '飛行器', finding: '馬達軸承損壞，撞擊造成，不在保固範圍', coverage: 'paid', resolution: 'replace' }] }],
         [141, 'staff', { type: 'record_quote_reply', reply: 'accepted' }],
-        [140, 'staff', { type: 'wait_parts', eta: addDays(ago(now, 140), 14) }],
+        [140, 'staff', { type: 'wait_parts' }],
         [128, 'staff', { type: 'parts_arrived' }],
         [127, 'staff', { type: 'complete_repair', newSerial: 'SkydioX10-7710' }],
         [126, 'staff', { type: 'dispatch' }],

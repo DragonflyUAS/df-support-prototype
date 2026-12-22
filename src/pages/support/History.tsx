@@ -55,7 +55,7 @@ export function SupportHistory() {
               <table className="w-full text-left text-sm whitespace-nowrap">
                 <thead className="border-b border-slate-200 text-slate-500">
                   <tr>
-                    {['保修單號', '狀態', '送修項目', '建單'].map((h) => (
+                    {['保修單號', '狀態', '送修項目', '序號', '建單'].map((h) => (
                       <th key={h} className="px-4 py-3 font-normal">
                         {h}
                       </th>
@@ -74,6 +74,7 @@ export function SupportHistory() {
                         <StatusTag view={v} />
                       </td>
                       <td className="px-4 py-3 text-slate-700">{itemOf(v) || '—'}</td>
+                      <td className="px-4 py-3 font-mono text-slate-700">{v.info?.serial || '—'}</td>
                       <td className="px-4 py-3 text-slate-500">{date(v.createdAt)}</td>
                     </tr>
                   ))}
@@ -178,16 +179,19 @@ function OrderCard({ view: v }: { view: CustomerOrderView }) {
       params={{ orderNo: v.orderNo }}
       className="card flex flex-col items-start p-4 transition hover:border-brand/40 hover:shadow-sm sm:aspect-[2/1]"
     >
-      <span className="font-semibold tracking-wide text-slate-900">{v.orderNo}</span>
-      <span className="mt-2">
+      {/* 卡片太窄放不下時，狀態換到單號下一行 */}
+      <div className="flex w-full flex-wrap items-start justify-between gap-2">
+        <span className="font-semibold tracking-wide text-slate-900">{v.orderNo}</span>
         <StatusTag view={v} />
-      </span>
+      </div>
       <div className="mt-auto pt-4">
         {item && <p className="text-sm text-slate-700">{item}</p>}
-        <p className="mt-1 text-xs text-slate-500">
-          建單 {date(v.createdAt)}
-          {v.eta && `・預計 ${v.eta} 完成`}
-        </p>
+        {v.info?.serial && (
+          <p className="text-sm text-slate-500">
+            序號 <span className="font-mono text-slate-700">{v.info.serial}</span>
+          </p>
+        )}
+        <p className="mt-1 text-xs text-slate-500">建單 {date(v.createdAt)}</p>
       </div>
     </Link>
   )

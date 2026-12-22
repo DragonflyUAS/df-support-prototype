@@ -206,8 +206,6 @@ export interface RepairOrder {
   info?: RepairInfo
   accident?: AccidentReport
   receivedAt?: string
-  /** 預計完成日 YYYY-MM-DD，收到設備後才有 */
-  eta?: string
   findings?: Finding[]
   quoteReply?: 'accepted' | 'declined'
   newSerial?: string
@@ -227,12 +225,12 @@ export type CustomerAction =
   { type: 'submit_info'; info: RepairInfo; accident?: AccidentReport }
 
 export type StaffAction =
-  | { type: 'receive'; eta: string }
+  | { type: 'receive' }
   | { type: 'submit_inspection'; findings: Finding[] }
   | { type: 'record_quote_reply'; reply: 'accepted' | 'declined' }
-  | { type: 'wait_parts'; eta: string }
+  | { type: 'wait_parts' }
   | { type: 'parts_arrived' }
-  | { type: 'send_to_manufacturer'; eta: string }
+  | { type: 'send_to_manufacturer' }
   | { type: 'manufacturer_returned' }
   | { type: 'complete_repair'; newSerial?: string }
   | { type: 'dispatch'; trackingNo?: string }
@@ -308,11 +306,10 @@ export function applyCustomerAction(o: RepairOrder, a: CustomerAction, now: Date
 
 export function applyStaffAction(o: RepairOrder, a: StaffAction, now: Date): RepairOrder {
   if (!STAFF_CAN[a.type](o)) throw new Error(`目前不能執行 ${a.type}`)
-  if ('eta' in a && !a.eta) throw new Error('預計完成日必填')
   const staff = (next: RepairOrder, staffText: string, customerText?: string) => log(next, now, 'staff', staffText, customerText)
   switch (a.type) {
     case 'receive':
-      return staff({ ...o, status: 'inspecting', receivedAt: now.toISOString(), eta: a.eta }, `收件，預計 ${a.eta} 完成`, `已收到設備，開始檢測。預計 ${a.eta} 完成`)
+      return staff({ ...o, status: 'inspecting', receivedAt: now.toISOString() }, '收件', '已收到設備，開始檢測')
     case 'submit_inspection': {
       const paid = a.findings.some((f) => f.coverage === 'paid')
       const docs = [...o.docs, { name: '檢測報告', at: now.toISOString() }]
@@ -330,11 +327,11 @@ export function applyStaffAction(o: RepairOrder, a: StaffAction, now: Date): Rep
         : staff({ ...next, status: 'repairing' }, '登記報價回覆：自費項目不修', '已收到你的回覆：自費項目不修，保固內項目繼續維修')
     }
     case 'wait_parts':
-      return staff({ ...o, status: 'waiting_parts', eta: a.eta }, `等料，預計完成日改為 ${a.eta}`, `等待零件，預計完成日改為 ${a.eta}`)
+      return staff({ ...o, status: 'waiting_parts' }, '等料', '等待零件到貨')
     case 'parts_arrived':
       return staff({ ...o, status: 'repairing' }, '零件到貨', '零件到了，繼續維修')
     case 'send_to_manufacturer':
-      return staff({ ...o, status: 'at_manufacturer', eta: a.eta }, `送原廠，預計完成日改為 ${a.eta}`, `需要原廠協助，預計完成日改為 ${a.eta}`)
+      return staff({ ...o, status: 'at_manufacturer' }, '送原廠', '需要原廠協助')
     case 'manufacturer_returned':
       return staff({ ...o, status: 'repairing' }, '原廠退回', '原廠處理完成，繼續維修')
     case 'complete_repair': {

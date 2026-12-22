@@ -12,7 +12,7 @@ export function useCustomerOrder(orderNo: string) {
   const db = useDb()
   return useMemo(() => {
     const o = db.orders.find((x) => x.orderNo === orderNo)
-    return o && toCustomerView(o, new Date())
+    return o && toCustomerView(o)
   }, [db, orderNo])
 }
 
@@ -100,11 +100,10 @@ export function useAccountOrders() {
   const account = currentAccount()
   return useMemo(() => {
     if (!account) return undefined
-    const now = new Date()
     const orders = db.orders
       .filter((o) => o.org === account.org)
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-      .map((o) => toCustomerView(o, now))
+      .map((o) => toCustomerView(o))
     return { account, orders }
   }, [db, account])
 }

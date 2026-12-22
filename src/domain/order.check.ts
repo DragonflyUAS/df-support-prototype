@@ -11,7 +11,7 @@ import { SAMPLE_ACCIDENT, seedOrders } from './seed.ts'
 const now = new Date('2026-12-21T10:00:00+08:00')
 const c = (o: RepairOrder, a: CustomerAction) => applyCustomerAction(o, a, now)
 const s = (o: RepairOrder, a: StaffAction) => applyStaffAction(o, a, now)
-const view = (o: RepairOrder) => toCustomerView(o, now)
+const view = (o: RepairOrder) => toCustomerView(o)
 const block = (o: RepairOrder, key: string) => view(o).blocks.find((b) => b.key === key)
 
 const info: RepairInfo = {
@@ -66,7 +66,7 @@ assert.equal(c(created, { type: 'submit_info', info, accident: SAMPLE_ACCIDENT }
 assert.equal(accidentPrefill(info).batterySerial, info.serial)
 
 // 只有收件前能取消
-const received = s(submitted, { type: 'receive', eta: '2026-12-28' })
+const received = s(submitted, { type: 'receive' })
 assert.throws(() => s(received, { type: 'cancel' }))
 assert.equal(s(submitted, { type: 'cancel' }).status, 'cancelled')
 assert.equal(view(received).headline, '檢測中')
@@ -76,16 +76,11 @@ assert.equal(view(received).findings, undefined)
 const quoted = s(received, { type: 'submit_inspection', findings: [{ target: '電池', finding: '老化', coverage: 'paid', resolution: 'replace' }] })
 assert.equal(view(quoted).headline, '等你回覆報價')
 assert.equal(view(quoted).quotePending, true)
-assert.equal(view(quoted).eta, '2026-12-28')
-// 拖過原本的預計完成日，那個日期已經不準，不顯示
-assert.equal(toCustomerView(quoted, new Date('2026-12-30T10:00:00+08:00')).eta, undefined)
 
 // 換新項目客戶同意：維修完成要填新機序號
 const accepted = s(quoted, { type: 'record_quote_reply', reply: 'accepted' })
 assert.throws(() => s(accepted, { type: 'complete_repair' }))
 assert.equal(s(accepted, { type: 'complete_repair', newSerial: 'X-1' }).newSerial, 'X-1')
-// 預計完成日不能空白
-assert.throws(() => s(submitted, { type: 'receive', eta: '' }))
 
 // 全部自費又不修：原機退回，完成時算「已完成（未維修）」，不算取消
 const declined = s(quoted, { type: 'record_quote_reply', reply: 'declined' })
@@ -106,12 +101,10 @@ assert.deepEqual(
 )
 assert.equal(view(back).headline, '已完成（未維修）')
 
-// 送原廠：客戶看到「原廠檢修中」和改過的預計完成日，看不到後台的「送原廠」
+// 送原廠：客戶看到「原廠檢修中」，看不到後台的「送原廠」
 const repairing = s(received, { type: 'submit_inspection', findings: [{ target: '電池', finding: '接點氧化', coverage: 'warranty', resolution: 'repair' }] })
-const atMfr = s(repairing, { type: 'send_to_manufacturer', eta: '2027-01-10' })
+const atMfr = s(repairing, { type: 'send_to_manufacturer' })
 assert.equal(view(atMfr).headline, '原廠檢修中')
-assert.equal(view(atMfr).eta, '2027-01-10')
-assert.equal(view(atMfr).etaChanged, true)
 assert.ok(!JSON.stringify(view(atMfr)).includes('送原廠'))
 
 // 後台隨時可以改報修資料，狀態不變；沒改東西不記紀錄
@@ -119,7 +112,7 @@ assert.equal(s(received, { type: 'edit_info', info: { ...info, description: '改
 assert.equal(s(received, { type: 'edit_info', info: received.info as RepairInfo }), received)
 
 // 通知：後台改動才寄，客戶自己的操作不寄
-assert.equal(notificationFor(created, submitted, now), undefined)
-assert.match(notificationFor(repairing, atMfr, now)?.subject ?? '', /需要原廠協助/)
+assert.equal(notificationFor(created, submitted), undefined)
+assert.match(notificationFor(repairing, atMfr)?.subject ?? '', /需要原廠協助/)
 
 console.log('order checks passed')
