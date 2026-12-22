@@ -36,7 +36,7 @@ export function SupportHistory() {
         <section aria-label="進行中">
           <h2 className="mb-3 text-sm font-semibold text-slate-500">進行中</h2>
           {active.length ? (
-            <ul className="grid gap-3 sm:grid-cols-2">
+            <ul className="grid gap-3 sm:grid-cols-3">
               {active.map((v) => (
                 <li key={v.orderNo}>
                   <OrderCard view={v} />
@@ -172,16 +172,23 @@ function ProfileCard({ account }: { account: EnterpriseAccount }) {
 function OrderCard({ view: v }: { view: CustomerOrderView }) {
   const item = itemOf(v)
   return (
-    <Link to="/support/orders/$orderNo" params={{ orderNo: v.orderNo }} className="card block p-4 transition hover:border-brand/40 hover:shadow-sm">
-      <div className="flex items-start justify-between gap-3">
-        <span className="font-semibold tracking-wide text-slate-900">{v.orderNo}</span>
+    // 一列三張時卡片是 2:1 橫式（內容放不下時照內容長高）；手機一列一張，維持內容高度
+    <Link
+      to="/support/orders/$orderNo"
+      params={{ orderNo: v.orderNo }}
+      className="card flex flex-col items-start p-4 transition hover:border-brand/40 hover:shadow-sm sm:aspect-[2/1]"
+    >
+      <span className="font-semibold tracking-wide text-slate-900">{v.orderNo}</span>
+      <span className="mt-2">
         <StatusTag view={v} />
+      </span>
+      <div className="mt-auto pt-4">
+        {item && <p className="text-sm text-slate-700">{item}</p>}
+        <p className="mt-1 text-xs text-slate-500">
+          建單 {date(v.createdAt)}
+          {v.eta && `・預計 ${v.eta} 完成`}
+        </p>
       </div>
-      {item && <p className="mt-2 text-sm text-slate-700">{item}</p>}
-      <p className="mt-1 text-xs text-slate-500">
-        建單 {date(v.createdAt)}
-        {v.eta && `・預計 ${v.eta} 完成`}
-      </p>
     </Link>
   )
 }

@@ -2,6 +2,7 @@ import { Link, useNavigate, useSearch } from '@tanstack/react-router'
 import { type FormEvent, useEffect, useRef, useState } from 'react'
 import { isAccountId, loginId, requestOtp, verifyOtp } from '../../data/customer-api.ts'
 import { LINE_URL } from '../../ui.tsx'
+import { DemoToolbar } from '../DemoToolbar.tsx'
 import { LOGO_WHITE } from '../site/OfficialHome.tsx'
 
 const RESEND_COOLDOWN = 3 * 60_000
@@ -171,12 +172,14 @@ export function SupportLogin() {
             }}
             aria-labelledby="otp-title"
             aria-describedby="otp-sent"
-            className="m-auto w-[calc(100%-3rem)] max-w-md rounded-lg border border-white/50 bg-[#f9faf9]/85 p-5 text-slate-800 shadow-[4px_4px_16px_#0000001f] backdrop-blur-[40px] backdrop:bg-slate-950/50"
+            className="m-auto w-[calc(100%-3rem)] max-w-md border-0 bg-transparent p-0 backdrop:bg-slate-950/50"
             onClose={() => {
               setCodeOpen(false)
               setError('')
             }}
           >
+            {/* 毛玻璃放在內層：dialog 本身有 backdrop-filter 的話，裡面的示範工具列會以 dialog 為定位基準，貼不到畫面右緣 */}
+            <div className="rounded-lg border border-white/50 bg-[#f9faf9]/85 p-5 text-slate-800 shadow-[4px_4px_16px_#0000001f] backdrop-blur-[40px]">
             <div className="flex items-center justify-between gap-4">
               <h2 id="otp-title" className="text-lg font-semibold text-slate-900">
                 輸入驗證碼
@@ -258,6 +261,9 @@ export function SupportLogin() {
                 {wait > 0 ? `重新寄送（${Math.floor(wait / 60)}:${String(wait % 60).padStart(2, '0')}）` : '重新寄送'}
               </button>
             </p>
+            </div>
+            {/* modal 開著時 dialog 外面的東西都點不到、也被背景蓋住，示範工具列要在 dialog 裡再放一份 */}
+            <DemoToolbar />
           </dialog>
         )}
 
