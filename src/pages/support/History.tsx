@@ -118,29 +118,29 @@ function ProfileCard({ account }: { account: EnterpriseAccount }) {
 
   if (draft) {
     return (
-      // 按鈕放在底部窄條，尺寸和上下留白跟報修申請的「繼續」一樣
-      <form noValidate onSubmit={save} className="card p-0">
-        <div className="grid gap-4 p-5">
+      // 取消、儲存放在組織名稱同一列的右邊，跟檢視時的「編輯」位置一樣
+      <form noValidate onSubmit={save} className="card grid gap-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           {org}
-          <div className="grid gap-4 sm:grid-cols-3 sm:items-end">
-            <Field label="聯絡人" required error={errors.name}>
-              <input className="input" value={draft.name} aria-invalid={!!errors.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
-            </Field>
-            <Field label="聯絡電話" required error={errors.phone}>
-              <input className="input" type="tel" value={draft.phone} aria-invalid={!!errors.phone} onChange={(e) => setDraft({ ...draft, phone: e.target.value })} />
-            </Field>
-            <Field label="Email" hint="Email 是登入帳號，要更換請透過 LINE 聯繫客服">
-              <input className="input" value={account.email} disabled />
-            </Field>
+          <div className="flex gap-3">
+            <button type="button" className="btn h-9" onClick={() => (setDraft(undefined), setErrors({}))}>
+              取消
+            </button>
+            <button type="submit" className="btn btn-primary h-9">
+              儲存
+            </button>
           </div>
         </div>
-        <div className="flex justify-end gap-3 border-t border-slate-100 px-5 py-1.5">
-          <button type="button" className="btn h-9" onClick={() => (setDraft(undefined), setErrors({}))}>
-            取消
-          </button>
-          <button type="submit" className="btn btn-primary h-9">
-            儲存
-          </button>
+        <div className="grid gap-4 sm:grid-cols-3 sm:items-end">
+          <Field label="聯絡人" required error={errors.name}>
+            <input className="input" value={draft.name} aria-invalid={!!errors.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
+          </Field>
+          <Field label="聯絡電話" required error={errors.phone}>
+            <input className="input" type="tel" value={draft.phone} aria-invalid={!!errors.phone} onChange={(e) => setDraft({ ...draft, phone: e.target.value })} />
+          </Field>
+          <Field label="Email" hint="Email 是登入帳號，要更換請透過 LINE 聯繫客服">
+            <input className="input" value={account.email} disabled />
+          </Field>
         </div>
       </form>
     )
