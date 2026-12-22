@@ -17,9 +17,10 @@ const STEPS = [
     title: 'LINE 聯繫客服',
     text: (
       <>
-        加入
+        {/* 留著 ID：在電腦上看這頁的人，要在手機的 LINE 搜尋這個 ID 加好友 */}
+        加入官方 LINE{' '}
         <a href={LINE_URL} target="_blank" rel="noreferrer" className={textLink}>
-          官方 LINE
+          @315wouhs
         </a>
         ，告訴客服設備型號、異常狀況和你的 email。
       </>
