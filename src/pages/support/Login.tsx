@@ -1,10 +1,9 @@
 import { Link, useNavigate, useSearch } from '@tanstack/react-router'
 import { type FormEvent, useEffect, useRef, useState } from 'react'
-import { requestOtp, verifyOtp } from '../../data/customer-api.ts'
+import { isAccountId, loginId, requestOtp, verifyOtp } from '../../data/customer-api.ts'
 import { LINE_URL } from '../../ui.tsx'
 import { LOGO_WHITE } from '../site/OfficialHome.tsx'
 
-const ORDER_NO = /^[A-Z]{3}\d{7}$/
 const RESEND_COOLDOWN = 3 * 60_000
 
 // 照片來自 Unsplash（unsplash.com/photos/L38ViU2lFG8），Unsplash License 可免費商用、不需標示
@@ -29,14 +28,17 @@ const STEPS = [
   { title: '登入填寫報修資料', text: '在上方輸入單號，驗證碼會寄到你留給客服的 email。' },
 ]
 
-/** 支援服務登入：輸入保修單號 → 寄驗證碼到建單時留的 email → 驗證通過進保修單頁。 */
+/**
+ * 支援服務登入：輸入保修單號或企業帳戶（email）→ 寄驗證碼 → 驗證通過。
+ * 單號登入進那張保修單頁，企業帳戶進申請歷史。
+ */
 export function SupportLogin() {
   const navigate = useNavigate()
   // 從信裡的保修單連結過來時，單號已經帶好
   const { orderNo: fromLink } = useSearch({ strict: false })
-  const [orderNo, setOrderNo] = useState(fromLink ?? '')
-  // 驗證碼綁定寄出當下的單號：單號一改就作廢，要重新寄碼，不能拿這組碼登入別張單
-  const [pending, setPending] = useState<{ orderNo: string; email: string; sentAt: number; resent?: boolean }>()
+  const [input, setInput] = useState(fromLink ?? '')
+  // 驗證碼綁定寄出當下的單號或帳號：輸入一改就作廢，要重新寄碼，不能拿這組碼登入別的
+  const [pending, setPending] = useState<{ id: string; email: string; sentAt: number; resent?: boolean }>()
   const [codeOpen, setCodeOpen] = useState(false)
   const [code, setCode] = useState('')
   const codeInput = useRef<HTMLInputElement>(null)
@@ -51,9 +53,9 @@ export function SupportLogin() {
   }, [codeOpen])
   const wait = pending ? Math.max(0, Math.ceil((pending.sentAt + RESEND_COOLDOWN - now) / 1000)) : 0
 
-  function startCode(sent: { email: string }, orderNo: string, resent?: boolean) {
+  function startCode(sent: { email: string }, id: string, resent?: boolean) {
     const at = Date.now()
-    setPending({ orderNo, email: sent.email, sentAt: at, resent })
+    setPending({ id, email: sent.email, sentAt: at, resent })
     setNow(at)
     setCode('')
     setError('')
@@ -62,30 +64,26 @@ export function SupportLogin() {
 
   function sendCode(e: FormEvent) {
     e.preventDefault()
-    const no = orderNo.trim().toUpperCase()
+    const no = loginId(input)
     if (!no) {
       setError('請輸入組織帳號或保修單號')
       return
     }
-    // 企業帳戶登入這一輪不做，非單號格式一律擋下
-    if (!ORDER_NO.test(no)) {
-      setError('企業帳戶登入尚未開放，請輸入保修單號')
-      return
-    }
     // 關掉對話框再按送出：還在倒數就不重寄，打開對話框繼續輸入同一組碼
-    if (pending?.orderNo === no && Date.now() - pending.sentAt < RESEND_COOLDOWN) {
+    if (pending?.id === no && Date.now() - pending.sentAt < RESEND_COOLDOWN) {
       setError('')
       setNow(Date.now())
       setCodeOpen(true)
       return
     }
+    // 打錯單號、帳號沒開通都是同一句，不透露是哪一種
     const sent = requestOtp(no)
     if (!sent) {
-      setError('查不到這個保修單號')
+      setError('查無此帳號或保修單')
       return
     }
     // 單號沒改、再按一次送出，等於重新寄送
-    startCode(sent, no, pending?.orderNo === no)
+    startCode(sent, no, pending?.id === no)
   }
 
   function submitCode(code: string) {
@@ -94,13 +92,14 @@ export function SupportLogin() {
       setError('請輸入 6 位數驗證碼')
       return
     }
-    if (!verifyOtp(pending.orderNo, code)) {
+    if (!verifyOtp(pending.id, code)) {
       setError('驗證碼不正確，請再確認一次')
       // 選取打錯的碼，直接重打就會蓋掉
       codeInput.current?.select()
       return
     }
-    navigate({ to: '/support/orders/$orderNo', params: { orderNo: pending.orderNo } })
+    if (isAccountId(pending.id)) navigate({ to: '/support/orders' })
+    else navigate({ to: '/support/orders/$orderNo', params: { orderNo: pending.id } })
   }
 
   // 錯誤訊息跟著目前在填的框：對話框開著是驗證碼，否則是單號
@@ -117,16 +116,17 @@ export function SupportLogin() {
       {/* 整片壓暗：內容置中疊在照片上，白字要讀得清楚 */}
       <div className="absolute inset-0 -z-10 bg-slate-950/60" />
 
-      <header className="px-6 py-6 sm:px-12">
+      <header className="px-6 py-[clamp(1rem,3vh,1.5rem)] sm:px-12">
         <Link to="/" title="回官網" className="inline-block">
-          <img src={LOGO_WHITE} alt="Dragonfly UAS" className="h-7" />
+          <img src={LOGO_WHITE} alt="Dragonfly UAS" className="h-9" />
         </Link>
       </header>
 
-      <main className="mx-auto max-w-2xl px-6 pt-8 pb-20 sm:pt-[8vh]">
+      {/* 間距跟著視窗高度縮放，一般筆電螢幕不用捲動；矮到放不下才捲 */}
+      <main className="mx-auto max-w-2xl px-6 pt-8 pb-[clamp(1rem,4vh,2rem)] sm:pt-[7vh]">
         <h1 className="text-4xl font-bold tracking-tight sm:text-6xl">支援服務</h1>
 
-        <form noValidate onSubmit={sendCode} className="mt-8">
+        <form noValidate onSubmit={sendCode} className="mt-[clamp(1.25rem,3.5vh,2rem)]">
           <label htmlFor="login-id" className="mb-3 block text-white/85">
             帳號登入或輸入保修單號
           </label>
@@ -139,10 +139,10 @@ export function SupportLogin() {
               autoComplete="username"
               autoCapitalize="characters"
               spellCheck={false}
-              value={orderNo}
+              value={input}
               {...(!codeOpen && errorProps)}
               onChange={(e) => {
-                setOrderNo(e.target.value)
+                setInput(e.target.value)
                 setPending(undefined)
                 setError('')
               }}
@@ -250,8 +250,8 @@ export function SupportLogin() {
                 disabled={wait > 0}
                 className="font-medium text-brand tabular-nums enabled:hover:underline disabled:text-slate-400"
                 onClick={() => {
-                  const sent = requestOtp(pending.orderNo)
-                  if (sent) startCode(sent, pending.orderNo, true)
+                  const sent = requestOtp(pending.id)
+                  if (sent) startCode(sent, pending.id, true)
                   codeInput.current?.focus()
                 }}
               >
@@ -261,13 +261,13 @@ export function SupportLogin() {
           </dialog>
         )}
 
-        <div className="my-10 flex items-center gap-4 text-sm text-white/70">
+        <div className="my-[clamp(1.25rem,4vh,2.5rem)] flex items-center gap-4 text-sm text-white/70">
           <span className="h-px flex-1 bg-white/25" />或<span className="h-px flex-1 bg-white/25" />
         </div>
 
         <section>
           <h2 className="text-lg font-semibold">請求新的保修</h2>
-          <ol className="mt-6 grid gap-7">
+          <ol className="mt-[clamp(1rem,2.5vh,1.5rem)] grid gap-[clamp(1rem,2.5vh,1.75rem)]">
             {STEPS.map((step, n) => (
               <li key={step.title} className="flex items-center gap-5">
                 <span className="grid size-11 shrink-0 place-items-center rounded-full text-lg font-semibold ring-1 ring-white/70">{n + 1}</span>

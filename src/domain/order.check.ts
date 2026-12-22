@@ -4,9 +4,9 @@
  */
 import assert from 'node:assert/strict'
 import type { CustomerAction, RepairInfo, RepairOrder, StaffAction } from './order.ts'
-import { applyCustomerAction, applyStaffAction, createOrder, orderNoFor } from './order.ts'
+import { accidentPrefill, applyCustomerAction, applyStaffAction, createOrder, orderNoFor } from './order.ts'
 import { notificationFor, toCustomerView } from './order-view.ts'
-import { seedOrders } from './seed.ts'
+import { SAMPLE_ACCIDENT, seedOrders } from './seed.ts'
 
 const now = new Date('2026-12-21T10:00:00+08:00')
 const c = (o: RepairOrder, a: CustomerAction) => applyCustomerAction(o, a, now)
@@ -31,86 +31,92 @@ const info: RepairInfo = {
   flightLog: '',
   accident: false,
 }
-const ship = { sendMethod: 'customer_ship', returnMethod: 'ship_back' } as const
 
 // 單號格式：3 個英文字母加 7 位數字
 assert.equal(orderNoFor(now, 5), 'DFS2612005')
 for (const o of seedOrders(now)) assert.match(o.orderNo, /^[A-Z]{3}\d{7}$/)
 
-// 剛建單：已受理，待辦是填報修資料，送件還鎖著
+// 剛建單：五項是同一份表單，待辦只有一筆「填寫報修資料」，不標在任何一項上；打開停在報修申請
 const created = createOrder({ org: '測試單位', email: 'abc@example.com' }, 'DFS2612001', now)
-assert.equal(view(created).statusLabel, '已受理')
-assert.equal(block(created, 'info')?.todo, '填寫報修資料')
-assert.equal(block(created, 'send')?.state, 'locked')
-assert.equal(view(created).email, 'a***@example.com')
+assert.equal(view(created).headline, '填寫報修資料')
+assert.deepEqual(view(created).todos, ['填寫報修資料'])
+assert.equal(view(created).defaultTab, 'apply')
 
-// 客服指定的送修方式優先於客戶選的
-const pickupPreset = c(createOrder({ org: 'x', email: 'a@b.c', sendMethod: 'pickup' }, 'DFS2612002', now), { type: 'submit_info', info, ...ship })
-assert.equal(pickupPreset.status, 'awaiting_pickup')
+// 送出後不能再改；寄件和取件在 LINE 約，客戶沒有待辦，打開停在報修進度
+const submitted = c(created, { type: 'submit_info', info })
+assert.throws(() => c(submitted, { type: 'submit_info', info }))
+assert.equal(submitted.status, 'awaiting_receipt')
+assert.equal(view(submitted).headline, '等待收件')
+assert.deepEqual(view(submitted).todos, [])
+assert.equal(block(submitted, 'contact')?.state, 'done')
+assert.equal(view(submitted).defaultTab, 'progress')
 
-// 送出後不能再改；客戶寄件要填單號，填完待辦消失
-const submitted = c(created, { type: 'submit_info', info, ...ship })
-assert.throws(() => c(submitted, { type: 'submit_info', info, ...ship }))
-assert.equal(block(submitted, 'send')?.todo, '寄出設備並填寄件單號')
-const shipped = c(submitted, { type: 'submit_tracking', carrier: '黑貓', trackingNo: '123' })
-assert.equal(block(shipped, 'send')?.state, 'active')
-assert.equal(view(shipped).defaultOpen, 'send')
-// 唯讀內容裡的電話和地址遮罩
-assert.equal(view(shipped).info?.phone, '0912***678')
-
-// 飛航事故：多出事故報告區塊和 Flight Log 補交，兩個都是待辦，不擋送件
-const accident = c(created, { type: 'submit_info', info: { ...info, inFlight: true, accident: true }, ...ship })
-assert.deepEqual(
-  view(accident).blocks.flatMap((b) => (b.todo ? [b.key] : [])),
-  ['info', 'accident', 'send'],
-)
-assert.equal(view(accident).accidentPrefill.batterySerial, info.serial)
+// 發生飛航事故要附整份事故報告，缺一欄都不收；沒附 Flight Log 可以送
+const crashed = { ...info, inFlight: true, accident: true }
+assert.throws(() => c(created, { type: 'submit_info', info: crashed }))
+assert.throws(() => c(created, { type: 'submit_info', info: crashed, accident: { ...SAMPLE_ACCIDENT, outcome: ' ' } }))
+const withReport = c(created, { type: 'submit_info', info: crashed, accident: SAMPLE_ACCIDENT })
+assert.equal(withReport.accident?.operator, SAMPLE_ACCIDENT.operator)
+assert.equal(block(withReport, 'accident')?.state, 'done')
+assert.deepEqual(view(withReport).todos, [])
+// 沒發生事故的，事故報告這一項用不到，也不留報告
+assert.equal(block(submitted, 'accident')?.state, 'skipped')
+assert.equal(c(created, { type: 'submit_info', info, accident: SAMPLE_ACCIDENT }).accident, undefined)
+// 事故報告的序號欄帶入報修資料填的序號
+assert.equal(accidentPrefill(info).batterySerial, info.serial)
 
 // 只有收件前能取消
-const received = s(shipped, { type: 'receive', eta: '2026-12-28' })
+const received = s(submitted, { type: 'receive', eta: '2026-12-28' })
 assert.throws(() => s(received, { type: 'cancel' }))
-assert.equal(s(shipped, { type: 'cancel' }).status, 'cancelled')
-assert.equal(view(received).statusLabel, '處理中')
+assert.equal(s(submitted, { type: 'cancel' }).status, 'cancelled')
+assert.equal(view(received).headline, '檢測中')
+assert.equal(view(received).findings, undefined)
 
-// 有自費項目：提示報價另外提供；超過預計完成日加延誤「等你回覆報價」
+// 有自費項目：大標題「等你回覆報價」，提示報價另外提供
 const quoted = s(received, { type: 'submit_inspection', findings: [{ target: '電池', finding: '老化', coverage: 'paid', resolution: 'replace' }] })
-assert.equal(block(quoted, 'repair')?.summary, '有自費項目，報價會由客服另外提供')
-assert.equal(view(quoted).delay, undefined)
-const overdue = toCustomerView(quoted, new Date('2026-12-30T10:00:00+08:00'))
-assert.equal(overdue.delay?.reason, '等你回覆報價')
-// 延誤沒有新日期時，過期的預計完成日不顯示
-assert.equal(overdue.eta, undefined)
+assert.equal(view(quoted).headline, '等你回覆報價')
+assert.equal(view(quoted).quotePending, true)
+assert.equal(view(quoted).eta, '2026-12-28')
+// 拖過原本的預計完成日，那個日期已經不準，不顯示
+assert.equal(toCustomerView(quoted, new Date('2026-12-30T10:00:00+08:00')).eta, undefined)
 
 // 換新項目客戶同意：維修完成要填新機序號
 const accepted = s(quoted, { type: 'record_quote_reply', reply: 'accepted' })
 assert.throws(() => s(accepted, { type: 'complete_repair' }))
 assert.equal(s(accepted, { type: 'complete_repair', newSerial: 'X-1' }).newSerial, 'X-1')
 // 預計完成日不能空白
-assert.throws(() => s(shipped, { type: 'receive', eta: '' }))
+assert.throws(() => s(submitted, { type: 'receive', eta: '' }))
 
 // 全部自費又不修：原機退回，完成時算「已完成（未維修）」，不算取消
 const declined = s(quoted, { type: 'record_quote_reply', reply: 'declined' })
 assert.equal(declined.status, 'ready_to_return')
-assert.equal(view(declined).statusLabel, '待交付')
+assert.equal(view(declined).headline, '準備交還')
 const dispatched = s(declined, { type: 'dispatch', trackingNo: '999' })
-// 出貨後客戶要按確認收到，算待辦
-assert.equal(block(dispatched, 'return')?.todo, '收到設備後按「確認收到」')
-const back = c(dispatched, { type: 'confirm_received' })
-assert.equal(view(back).statusLabel, '已完成（未維修）')
+assert.equal(view(dispatched).headline, '交還中')
+// 派人送回沒有物流單號
+assert.equal(s(declined, { type: 'dispatch' }).returnTrackingNo, undefined)
+// 交還後客戶不用做任何事，由客服登記送達才完成
+assert.deepEqual(view(dispatched).todos, [])
+assert.deepEqual(view(dispatched).allowed, [])
+const back = s(dispatched, { type: 'mark_delivered' })
+// 申請歷史的分組：填寫中、處理中、已結束（完成、取消）
+assert.deepEqual(
+  [created, submitted, back, s(submitted, { type: 'cancel' })].map((x) => view(x).phase),
+  ['filling', 'active', 'done', 'cancelled'],
+)
+assert.equal(view(back).headline, '已完成（未維修）')
 
-// 送原廠：客戶只看到延誤「等原廠」，看不到後台紀錄
+// 送原廠：客戶看到「原廠檢修中」和改過的預計完成日，看不到後台的「送原廠」
 const repairing = s(received, { type: 'submit_inspection', findings: [{ target: '電池', finding: '接點氧化', coverage: 'warranty', resolution: 'repair' }] })
 const atMfr = s(repairing, { type: 'send_to_manufacturer', eta: '2027-01-10' })
-assert.deepEqual(view(atMfr).delay, { reason: '等原廠', eta: '2027-01-10' })
+assert.equal(view(atMfr).headline, '原廠檢修中')
+assert.equal(view(atMfr).eta, '2027-01-10')
+assert.equal(view(atMfr).etaChanged, true)
 assert.ok(!JSON.stringify(view(atMfr)).includes('送原廠'))
 
-// 後台改報修資料：收件後不能改送修方式，出貨後不能改交還方式；沒改東西不記紀錄
-const edit = (o: RepairOrder) =>
-  s(o, { type: 'edit_info', info: o.info as RepairInfo, sendMethod: 'pickup', returnMethod: 'deliver' })
-assert.equal(edit(received).sendMethod, 'customer_ship')
-assert.equal(edit(received).returnMethod, 'deliver')
-assert.equal(edit(dispatched).returnMethod, 'ship_back')
-assert.equal(s(received, { type: 'edit_info', info: received.info as RepairInfo, ...ship }), received)
+// 後台隨時可以改報修資料，狀態不變；沒改東西不記紀錄
+assert.equal(s(received, { type: 'edit_info', info: { ...info, description: '改過' } }).status, received.status)
+assert.equal(s(received, { type: 'edit_info', info: received.info as RepairInfo }), received)
 
 // 通知：後台改動才寄，客戶自己的操作不寄
 assert.equal(notificationFor(created, submitted, now), undefined)

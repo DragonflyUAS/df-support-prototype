@@ -18,6 +18,12 @@ export function StaffLayout() {
             <Link to="/staff/new" className={nav} activeProps={active}>
               建立保修單
             </Link>
+            <Link to="/staff/accounts" className={nav} activeProps={active}>
+              企業帳戶
+            </Link>
+            <Link to="/staff/inbox" className={nav} activeProps={active}>
+              示範信箱
+            </Link>
           </nav>
         </div>
       </header>

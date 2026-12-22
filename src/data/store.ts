@@ -10,13 +10,14 @@ import { notificationFor } from '../domain/order-view.ts'
 import { seedOrders } from '../domain/seed.ts'
 
 // ponytail: 單一 JSON、沒有並發控制；兩個視窗同時寫會以後寫的為準，示範夠用，接真的後端時整層換掉
-// 資料結構改了就換 key，舊瀏覽器裡的示範資料會重新播種
-const KEY = 'df-support-prototype/v3'
+// 資料結構或種子資料改了就換 key，舊瀏覽器裡的示範資料會重新播種
+const KEY = 'df-support-prototype/v12'
 
 export interface Notification {
   id: string
   at: string
-  orderNo: string
+  /** 企業帳戶的登入驗證碼不屬於任何保修單，沒有單號 */
+  orderNo?: string
   to: string
   subject: string
   lines: string[]
@@ -24,15 +25,33 @@ export interface Notification {
   code?: string
 }
 
+/** 企業帳戶：客服開通的 email，綁一個組織，登入後看得到這個組織所有的保修單 */
+export interface EnterpriseAccount {
+  /** 存成小寫 */
+  email: string
+  /** 跟保修單的組織名稱完全一樣才算同一個組織 */
+  org: string
+  /** 聯絡人姓名，申請歷史的帳戶資料顯示 */
+  name: string
+  phone: string
+  createdAt: string
+}
+
 export interface Db {
   orders: RepairOrder[]
   notifications: Notification[]
+  accounts: EnterpriseAccount[]
   nextSeq: number
 }
 
 function fresh(): Db {
-  const orders = seedOrders(new Date())
-  return { orders, notifications: [], nextSeq: orders.length + 1 }
+  const now = new Date()
+  const orders = seedOrders(now)
+  const accounts = [
+    { email: 'shuhui.lin@example.com', org: '新北市政府消防局', name: '林淑惠', phone: '0912-345-678', createdAt: now.toISOString() },
+    { email: 'chunchieh.wang@example.com', org: '臺中市政府警察局', name: '王俊傑', phone: '0912-345-678', createdAt: now.toISOString() },
+  ]
+  return { orders, notifications: [], accounts, nextSeq: orders.length + 1 }
 }
 
 function load(): Db {
@@ -93,8 +112,18 @@ export function updateOrder(orderNo: string, change: (o: RepairOrder, now: Date)
 export function addOrder(input: NewOrderInput): string {
   const now = new Date()
   const o = createOrder(input, orderNoFor(now, db.nextSeq), now)
-  commit({ orders: [...db.orders, o], nextSeq: db.nextSeq + 1, notifications: [...db.notifications, ...notify(undefined, o, now)] })
+  commit({ ...db, orders: [...db.orders, o], nextSeq: db.nextSeq + 1, notifications: [...db.notifications, ...notify(undefined, o, now)] })
   return o.orderNo
+}
+
+/** 改了 email 的話，用舊 email 登入中的分頁會變成未登入：登入狀態記的是 email */
+export function updateAccount(email: string, patch: Partial<Omit<EnterpriseAccount, 'createdAt'>>) {
+  const lower = patch.email ? { email: patch.email.toLowerCase() } : {}
+  commit({ ...db, accounts: db.accounts.map((a) => (a.email === email ? { ...a, ...patch, ...lower } : a)) })
+}
+
+export function addAccount(a: Omit<EnterpriseAccount, 'createdAt'>) {
+  commit({ ...db, accounts: [...db.accounts, { ...a, email: a.email.toLowerCase(), createdAt: new Date().toISOString() }] })
 }
 
 /** 寄一封跟保修單狀態無關的信（例如登入驗證碼），收進示範信箱 */

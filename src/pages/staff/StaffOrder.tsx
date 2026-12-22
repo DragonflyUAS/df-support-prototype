@@ -5,9 +5,9 @@ import { Link, useParams } from '@tanstack/react-router'
 import { type ReactNode, useState } from 'react'
 import { staffAct, useStaffOrder } from '../../data/staff-api.ts'
 import type { Finding, RepairOrder, StaffAction } from '../../domain/order.ts'
-import { addDays, allowedStaffActions, canEditReturnMethod, canEditSendMethod, INTERNAL_STATUS_LABEL, needsNewSerial } from '../../domain/order.ts'
+import { accidentPrefill, addDays, allowedStaffActions, INTERNAL_STATUS_LABEL, needsNewSerial } from '../../domain/order.ts'
 import type { CustomerOrderView } from '../../domain/order-view.ts'
-import { dateTime, Field, Row } from '../../ui.tsx'
+import { CopyButton, dateTime, Field, Row } from '../../ui.tsx'
 import { AccidentForm, AccidentView } from '../support/AccidentForm.tsx'
 import { RepairInfoForm, RepairInfoView } from '../support/RepairInfoForm.tsx'
 
@@ -18,11 +18,11 @@ export function StaffOrder() {
   return <StaffOrderPage order={x.order} view={x.view} />
 }
 
-function Panel({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
+function Panel({ title, action, children }: { title: ReactNode; action?: ReactNode; children: ReactNode }) {
   return (
     <section className="card">
       <div className="mb-3 flex items-center justify-between gap-3">
-        <h2 className="font-semibold text-slate-900">{title}</h2>
+        <h2 className="flex items-center gap-1 font-semibold text-slate-900">{title}</h2>
         {action}
       </div>
       {children}
@@ -41,10 +41,20 @@ function StaffOrderPage({ order: o, view }: { order: RepairOrder; view: Customer
   return (
     <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
       <div className="grid content-start gap-4">
-        <Panel title={`保修單 ${o.orderNo}`} action={<span className="rounded-md bg-slate-900 px-2 py-0.5 text-xs font-medium text-white">{INTERNAL_STATUS_LABEL[o.status]}</span>}>
+        <Panel
+          title={
+            <>
+              保修單 {o.orderNo}
+              <CopyButton text={o.orderNo} label="保修單號" />
+            </>
+          }
+          action={<span className="rounded-md bg-slate-900 px-2 py-0.5 text-xs font-medium text-white">{INTERNAL_STATUS_LABEL[o.status]}</span>}>
           <dl className="divide-y divide-slate-100">
             <Row label="組織">{o.org}</Row>
-            <Row label="客戶 email">{o.email}</Row>
+            <Row label="客戶 email">
+              {o.email}
+              <CopyButton text={o.email} label="email" />
+            </Row>
             <Row label="建單">{dateTime(o.createdAt)}</Row>
             {o.eta && <Row label="預計完成">{o.eta}</Row>}
           </dl>
@@ -72,14 +82,10 @@ function StaffOrderPage({ order: o, view }: { order: RepairOrder; view: Customer
               org={o.org}
               email={o.email}
               initial={o.info}
-              presetSend={o.sendMethod}
-              presetReturn={o.returnMethod}
-              lockSend={canEditSendMethod(o) ? undefined : '收件後不能改'}
-              lockReturn={canEditReturnMethod(o) ? undefined : '出貨後不能改'}
-              onSubmit={(info, sendMethod, returnMethod) => act({ type: 'edit_info', info, sendMethod, returnMethod })}
+              onSubmit={(info) => act({ type: 'edit_info', info })}
             />
           ) : (
-            <RepairInfoView org={o.org} email={o.email} info={o.info} sendMethod={o.sendMethod} returnMethod={o.returnMethod} />
+            <RepairInfoView org={o.org} email={o.email} info={o.info} />
           )}
         </Panel>
 
@@ -94,12 +100,13 @@ function StaffOrderPage({ order: o, view }: { order: RepairOrder; view: Customer
               )
             }
           >
-            {!o.accident ? (
-              <p className="muted">客戶還沒填。</p>
-            ) : editing === 'accident' ? (
-              <AccidentForm staff initial={o.accident} onSubmit={(report) => act({ type: 'edit_accident', report })} />
-            ) : (
+            {editing === 'accident' ? (
+              <AccidentForm initial={o.accident ?? accidentPrefill(o.info)} onSubmit={(report) => act({ type: 'edit_accident', report })} />
+            ) : o.accident ? (
               <AccidentView report={o.accident} />
+            ) : (
+              // 客戶送出時沒有事故、後來在後台改成有事故，才會沒有報告
+              <p className="muted">還沒有事故報告。</p>
             )}
           </Panel>
         )}
@@ -128,22 +135,18 @@ function StaffOrderPage({ order: o, view }: { order: RepairOrder; view: Customer
             </Link>
           }
         >
-          <p className="text-2xl font-bold text-slate-900">{view.statusLabel}</p>
-          {view.eta && <p className="text-sm text-slate-600">預計 {view.eta} 完成</p>}
-          {view.delay && (
-            <p className="mt-2 rounded-lg bg-slate-100 px-3 py-2 text-sm text-slate-700">
-              延誤：{view.delay.reason}
-              {view.delay.eta && `，預計完成日改為 ${view.delay.eta}`}
-            </p>
-          )}
-          <ul className="mt-4 grid gap-2">
+          <p className="text-xs text-slate-500">報修進度</p>
+          <p className="text-2xl font-bold text-slate-900">{view.headline}</p>
+          {view.eta && <p className="text-sm text-slate-600">{view.etaChanged ? `預計完成日改為 ${view.eta}` : `預計 ${view.eta} 完成`}</p>}
+          {view.todos.length > 0 && <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">需要客戶處理：{view.todos.join('、')}</p>}
+          <p className="mt-4 text-xs text-slate-500">報修申請</p>
+          <ul className="mt-1 grid gap-2">
             {view.blocks.map((b) => (
               <li key={b.key} className="rounded-lg border border-slate-200 px-3 py-2 text-sm">
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-medium text-slate-900">{b.title}</span>
-                  <span className="text-xs text-slate-500">{{ done: '已完成', todo: '需要你處理', active: '進行中', locked: '尚未開始' }[b.state]}</span>
+                  <span className="text-xs text-slate-500">{{ done: '已完成', todo: '可以填', locked: '打不開', skipped: '用不到' }[b.state]}</span>
                 </div>
-                <p className="text-slate-500">{b.summary}</p>
               </li>
             ))}
           </ul>
@@ -164,7 +167,7 @@ function Actions({ order: o, allowed, act }: { order: RepairOrder; allowed: Staf
     </button>
   )
   const etaInput = (
-    <Field label="預計完成日" className="w-44">
+    <Field label="預計完成日" required className="w-44">
       <input type="date" className="input" required aria-invalid={!eta} value={eta} onChange={(e) => setEta(e.target.value)} />
     </Field>
   )
@@ -174,7 +177,7 @@ function Actions({ order: o, allowed, act }: { order: RepairOrder; allowed: Staf
     groups.push(
       <div key="receive" className="flex flex-wrap items-end gap-3">
         {etaInput}
-        {button(o.sendMethod === 'pickup' ? '已取件，開始檢測' : '已收件，開始檢測', { type: 'receive', eta }, 'btn-primary', !eta)}
+        {button('已收件，開始檢測', { type: 'receive', eta }, 'btn-primary', !eta)}
       </div>,
     )
   }
@@ -195,7 +198,7 @@ function Actions({ order: o, allowed, act }: { order: RepairOrder; allowed: Staf
     groups.push(
       <div key="complete" className="flex flex-wrap items-end gap-3">
         {replace && (
-          <Field label="新機序號">
+          <Field label="新機序號" required>
             <input className="input" value={newSerial} onChange={(e) => setNewSerial(e.target.value)} />
           </Field>
         )}
@@ -215,21 +218,13 @@ function Actions({ order: o, allowed, act }: { order: RepairOrder; allowed: Staf
   if (has('parts_arrived')) groups.push(<div key="parts">{button('零件到貨', { type: 'parts_arrived' }, 'btn-primary')}</div>)
   if (has('manufacturer_returned')) groups.push(<div key="mfr">{button('原廠退回', { type: 'manufacturer_returned' }, 'btn-primary')}</div>)
   if (has('dispatch')) {
-    const ship = o.returnMethod !== 'deliver'
     groups.push(
       <div key="dispatch" className="flex flex-wrap items-end gap-3">
-        {ship && (
-          <Field label="寄回物流單號">
-            <input className="input" value={trackingNo} onChange={(e) => setTrackingNo(e.target.value)} />
-          </Field>
-        )}
-        <button
-          type="button"
-          className="btn btn-primary"
-          disabled={ship && !trackingNo.trim()}
-          onClick={() => act({ type: 'dispatch', trackingNo: trackingNo.trim() || undefined })}
-        >
-          {ship ? '寄回' : '派人送回'}
+        <Field label="物流單號" hint="寄回的才填">
+          <input className="input" value={trackingNo} onChange={(e) => setTrackingNo(e.target.value)} />
+        </Field>
+        <button type="button" className="btn btn-primary" onClick={() => act({ type: 'dispatch', trackingNo: trackingNo.trim() || undefined })}>
+          交還出貨
         </button>
       </div>,
     )

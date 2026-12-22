@@ -1,13 +1,13 @@
-import { useNavigate } from '@tanstack/react-router'
+import { Link } from '@tanstack/react-router'
 import { useInbox } from '../../data/customer-api.ts'
-import { DemoNote, dateTime } from '../../ui.tsx'
+import { CopyButton, DemoNote, dateTime } from '../../ui.tsx'
 
-export function Inbox() {
+/** 後台的示範信箱分頁：prototype 不真的寄信，系統寄給客戶的 email 都收在這裡 */
+export function StaffInbox() {
   const notifications = useInbox()
-  const navigate = useNavigate()
   return (
-    <div className="mx-auto grid max-w-3xl gap-4 px-4 py-8">
-      <h1 className="text-xl font-semibold text-slate-900">示範信箱</h1>
+    <div className="mx-auto grid max-w-3xl gap-4">
+      <h1 className="text-lg font-semibold text-slate-900">示範信箱</h1>
       <DemoNote>這裡列出系統寄給客戶的 email，所有客戶的信都在這裡。信裡的連結會打開保修單頁，還沒登入的話要先用驗證碼登入。</DemoNote>
       {notifications.length === 0 && <p className="muted">還沒有信。登入時寄出的驗證碼、後台推進保修單狀態的通知，都會寄到這裡。</p>}
       {[...notifications].reverse().map((n) => (
@@ -21,16 +21,17 @@ export function Inbox() {
               <li key={l}>{l}</li>
             ))}
           </ul>
-          {n.code ? (
-            <p className="mt-3 font-mono text-2xl font-semibold tracking-[0.3em] text-slate-900">{n.code}</p>
-          ) : (
-            <button
-              type="button"
-              className="btn mt-3"
-              onClick={() => navigate({ to: '/support/orders/$orderNo', params: { orderNo: n.orderNo } })}
-            >
+          {n.code && (
+            <p className="mt-3 flex items-center gap-1 font-mono text-2xl font-semibold tracking-[0.3em] text-slate-900">
+              {n.code}
+              <CopyButton text={n.code} label="驗證碼" />
+            </p>
+          )}
+          {/* 像點信裡的連結一樣開新分頁，後台留在原地；驗證碼的信沒有連結 */}
+          {!n.code && n.orderNo && (
+            <Link to="/support/orders/$orderNo" params={{ orderNo: n.orderNo }} target="_blank" className="btn mt-3">
               打開保修單
-            </button>
+            </Link>
           )}
         </article>
       ))}

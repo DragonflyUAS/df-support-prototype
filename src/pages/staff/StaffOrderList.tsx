@@ -1,7 +1,7 @@
 import { Link } from '@tanstack/react-router'
 import { useStaffOrders } from '../../data/staff-api.ts'
 import { INTERNAL_STATUS_LABEL } from '../../domain/order.ts'
-import { date } from '../../ui.tsx'
+import { CopyButton, date } from '../../ui.tsx'
 
 export function StaffOrderList() {
   const rows = useStaffOrders()
@@ -20,15 +20,16 @@ export function StaffOrderList() {
         <tbody className="divide-y divide-slate-100">
           {rows.map(({ order: o, view }) => (
             <tr key={o.orderNo} className="hover:bg-slate-50">
-              <td className="px-4 py-3">
+              <td className="px-4 py-2">
                 <Link to="/staff/orders/$orderNo" params={{ orderNo: o.orderNo }} className="font-medium text-brand hover:underline">
                   {o.orderNo}
                 </Link>
+                <CopyButton text={o.orderNo} label="保修單號" />
               </td>
               <td className="px-4 py-3 text-slate-700">{o.org}</td>
               <td className="px-4 py-3 text-slate-700">{INTERNAL_STATUS_LABEL[o.status]}</td>
-              <td className="px-4 py-3 text-slate-700">{view.statusLabel}</td>
-              <td className="px-4 py-3 text-slate-700">{view.blocks.flatMap((b) => (b.todo ? [b.todo] : [])).join('、') || '—'}</td>
+              <td className="px-4 py-3 text-slate-700">{view.headline}</td>
+              <td className="px-4 py-3 text-slate-700">{view.todos.join('、') || '—'}</td>
               <td className="px-4 py-3 text-slate-500">{date(o.createdAt)}</td>
             </tr>
           ))}

@@ -2,50 +2,44 @@
  * 把後台保修單換算成「客戶看得到的樣子」。
  * 客戶端畫面只拿得到 CustomerOrderView：經手人、內部狀態、原廠細節、後台紀錄都不會出現在這裡。
  */
-import type { AccidentReport, CustomerAction, Finding, InternalStatus, RepairInfo, RepairOrder, ReturnMethod, SendMethod } from './order.ts'
-import { accidentPrefill, allowedCustomerActions, isNotRepaired, repairedNothing, ymd } from './order.ts'
+import type { AccidentReport, CustomerAction, Finding, InternalStatus, RepairInfo, RepairOrder } from './order.ts'
+import { allowedCustomerActions, isNotRepaired, repairedNothing, ymd } from './order.ts'
 
-export type CustomerStatus = 'accepted' | 'in_progress' | 'ready' | 'completed' | 'cancelled'
+/** 保修單頁的三個分頁：客戶寫的東西、進度歷程、檢測和維修的結果 */
+export type OrderTab = 'apply' | 'progress' | 'result'
 
-export const CUSTOMER_STATUS_LABEL: Record<CustomerStatus, string> = {
-  accepted: '已受理',
-  in_progress: '處理中',
-  ready: '待交付',
-  completed: '已完成',
+// 預計完成日只在收件後、交還前有意義
+const IN_SERVICE = new Set<InternalStatus>(['inspecting', 'awaiting_quote_reply', 'waiting_parts', 'at_manufacturer', 'repairing'])
+
+/** 目前進度：客戶要做什麼、在等什麼。後台狀態名稱（例如「送原廠」）不直接給客戶看 */
+const HEADLINE: Record<InternalStatus, string> = {
+  awaiting_info: '填寫報修資料',
+  awaiting_receipt: '等待收件',
+  inspecting: '檢測中',
+  awaiting_quote_reply: '等你回覆報價',
+  waiting_parts: '等待零件',
+  at_manufacturer: '原廠檢修中',
+  repairing: '維修中',
+  ready_to_return: '準備交還',
+  returning: '交還中',
+  delivered: '已完成',
   cancelled: '已取消',
 }
 
-export const CUSTOMER_STEPS: CustomerStatus[] = ['accepted', 'in_progress', 'ready', 'completed']
-
-const STATUS_MAP: Record<InternalStatus, CustomerStatus> = {
-  awaiting_info: 'accepted',
-  awaiting_shipment: 'accepted',
-  awaiting_pickup: 'accepted',
-  inspecting: 'in_progress',
-  awaiting_quote_reply: 'in_progress',
-  waiting_parts: 'in_progress',
-  at_manufacturer: 'in_progress',
-  repairing: 'in_progress',
-  ready_to_return: 'ready',
-  returning: 'ready',
-  delivered: 'completed',
-  cancelled: 'cancelled',
+function headlineFor(o: RepairOrder) {
+  if (o.status === 'delivered' && repairedNothing(o)) return '已完成（未維修）'
+  return HEADLINE[o.status]
 }
 
-// ponytail: 示範用的寄件地址，正式版從設定讀
-export const SERVICE_CENTER_ADDRESS = '翔隆航太維修中心（示範地址）：新北市新莊區五權一路 1 號 5 樓之 4'
-
-export type BlockKey = 'info' | 'accident' | 'send' | 'inspection' | 'repair' | 'return'
-/** done：已完成；todo：需要客戶處理；active：進行中、客戶不用做事；locked：還沒開始 */
-export type BlockState = 'done' | 'todo' | 'active' | 'locked'
+/** 報修申請分頁的五項，都是客戶自己寫的 */
+export type BlockKey = 'contact' | 'item' | 'issue' | 'accident' | 'consent'
+/** done：已完成；todo：可以填；locked：不能打開；skipped：這張單用不到 */
+export type BlockState = 'done' | 'todo' | 'locked' | 'skipped'
 
 export interface Block {
   key: BlockKey
   title: string
   state: BlockState
-  summary: string
-  /** 需要客戶處理時，「需要你處理」橫幅上的說法 */
-  todo?: string
 }
 
 export interface CustomerOrderView {
@@ -53,165 +47,76 @@ export interface CustomerOrderView {
   org: string
   email: string
   createdAt: string
-  status: CustomerStatus
-  statusLabel: string
+  /** 目前進度，報修進度分頁的頂端 */
+  headline: string
+  /** 申請歷史用來分組（處理中、已結束）和決定狀態標籤的顏色 */
+  phase: 'filling' | 'active' | 'done' | 'cancelled'
   eta?: string
-  delay?: { reason: string; eta?: string }
+  /** 等料、等原廠時預計完成日會改，畫面寫「預計完成日改為」 */
+  etaChanged: boolean
   blocks: Block[]
-  /** 預設展開的區塊：流程上第一個待辦，沒有待辦就是正在進行的那一個 */
-  defaultOpen?: BlockKey
+  /** 待辦：要等客戶做了這張單才會往下走。通知信和後台列表用 */
+  todos: string[]
+  /** 打開頁面停的分頁：還沒送出報修資料停在報修申請，否則看報修進度 */
+  defaultTab: OrderTab
   allowed: CustomerAction['type'][]
-  sendMethod?: SendMethod
-  returnMethod?: ReturnMethod
   info?: RepairInfo
   accident?: AccidentReport
-  accidentPrefill: AccidentReport
-  inbound?: { carrier: string; trackingNo: string }
-  receivedAt?: string
   findings?: (Finding & { notRepaired: boolean })[]
   newSerial?: string
   /** 有自費項目、還在等客戶回覆報價（報價走線下） */
   quotePending: boolean
-  returnTrackingNo?: string
-  deliveredAt?: string
   docs: { name: string; at: string }[]
   timeline: { at: string; text: string }[]
 }
 
-const maskPhone = (p: string) => p.replace(/^(.{4}).+(.{3})$/, '$1***$2')
-const maskEmail = (e: string) => e.replace(/^(.).*(@.*)$/, '$1***$2')
-const maskAddress = (a: string) => (a.length > 8 ? `${a.slice(0, 8)}***` : a)
-
 function blocksFor(o: RepairOrder): Block[] {
-  const can = new Set(allowedCustomerActions(o))
-  const s = o.status
   const info = o.info
-  const blocks: Block[] = []
-
+  // 五項是同一份表單，送出前報修進度打不開，整頁就是在填這份表單，不在項目上另外標待辦
   if (!info) {
-    blocks.push({ key: 'info', title: '報修資料', state: 'todo', summary: '填寫設備與異常狀況', todo: '填寫報修資料' })
-  } else {
-    const item = info.kind === 'kit' ? '整箱送回' : info.part
-    const summary = `${info.model}・${item}・${info.serial}`
-    blocks.push(
-      can.has('add_flight_log')
-        ? { key: 'info', title: '報修資料', state: 'todo', summary, todo: '補交 Flight Log 上傳完成畫面' }
-        : { key: 'info', title: '報修資料', state: 'done', summary },
-    )
+    const blocks: Block[] = [
+      { key: 'contact', title: '聯絡資料', state: 'todo' },
+      { key: 'item', title: '送修項目', state: 'todo' },
+      { key: 'issue', title: '異常說明', state: 'todo' },
+      { key: 'accident', title: '事故報告', state: 'todo' },
+      { key: 'consent', title: '同意聲明', state: 'todo' },
+    ]
+    // 沒送出報修資料就取消的，每一項都打不開
+    return o.status === 'cancelled' ? blocks.map((b) => ({ key: b.key, title: b.title, state: 'locked' })) : blocks
   }
-
-  if (info?.accident) {
-    blocks.push(
-      o.accident
-        ? { key: 'accident', title: '飛航事故報告', state: 'done', summary: '已送出' }
-        : can.has('submit_accident')
-          ? { key: 'accident', title: '飛航事故報告', state: 'todo', summary: '可以晚點填，不影響送件', todo: '填寫飛航事故報告' }
-          : { key: 'accident', title: '飛航事故報告', state: 'locked', summary: '未填寫' },
-    )
-  }
-
-  const pickup = o.sendMethod === 'pickup'
-  blocks.push(
-    o.receivedAt
-      ? { key: 'send', title: '送件', state: 'done', summary: `${pickup ? '已取件' : '已收到設備'}・${ymd(o.receivedAt)}` }
-      : !info
-        ? { key: 'send', title: '送件', state: 'locked', summary: '報修資料送出後開始' }
-        : can.has('submit_tracking')
-          ? { key: 'send', title: '送件', state: 'todo', summary: '寄出設備後填寄件單號', todo: '寄出設備並填寄件單號' }
-          : s === 'awaiting_shipment'
-            ? { key: 'send', title: '送件', state: 'active', summary: `已寄出（${o.inbound?.carrier} ${o.inbound?.trackingNo}），等我們收到設備` }
-            : s === 'awaiting_pickup'
-              ? { key: 'send', title: '送件', state: 'active', summary: '等待派人取件' }
-              : { key: 'send', title: '送件', state: 'locked', summary: '未送件' },
-  )
-
-  const paid = o.findings?.some((f) => f.coverage === 'paid')
-  blocks.push(
-    o.findings
-      ? { key: 'inspection', title: '檢測結果', state: 'done', summary: paid ? '有自費項目' : '保固內' }
-      : s === 'inspecting'
-        ? { key: 'inspection', title: '檢測結果', state: 'active', summary: '檢測中' }
-        : { key: 'inspection', title: '檢測結果', state: 'locked', summary: '收到設備後開始' },
-  )
-
-  const repairActive: Partial<Record<InternalStatus, string>> = {
-    awaiting_quote_reply: '有自費項目，報價會由客服另外提供',
-    repairing: '維修中',
-    waiting_parts: '等待零件',
-    at_manufacturer: '原廠協助處理中',
-  }
-  const returned = s === 'ready_to_return' || s === 'returning' || s === 'delivered'
-  blocks.push(
-    repairActive[s]
-      ? { key: 'repair', title: '維修', state: 'active', summary: repairActive[s] }
-      : returned
-        ? {
-            key: 'repair',
-            title: '維修',
-            state: 'done',
-            summary: repairedNothing(o) ? '未維修，原機退回' : o.newSerial ? `換新機，新序號 ${o.newSerial}` : '維修完成',
-          }
-        : { key: 'repair', title: '維修', state: 'locked', summary: '檢測完成後開始' },
-  )
-
-  const deliver = o.returnMethod === 'deliver'
-  blocks.push(
-    s === 'delivered'
-      ? { key: 'return', title: '交還與簽收', state: 'done', summary: `已送達・${ymd(o.deliveredAt as string)}` }
-      : can.has('confirm_received')
-        ? {
-            key: 'return',
-            title: '交還與簽收',
-            state: 'todo',
-            summary: deliver ? '派送中，收到後請按「確認收到」' : `已寄回（${o.returnTrackingNo}），收到後請按「確認收到」`,
-            todo: '收到設備後按「確認收到」',
-          }
-        : s === 'ready_to_return'
-          ? { key: 'return', title: '交還與簽收', state: 'active', summary: deliver ? '準備派人送回' : '準備寄回' }
-          : { key: 'return', title: '交還與簽收', state: 'locked', summary: '維修完成後開始' },
-  )
-
-  // 取消後還沒完成的區塊一律鎖住
-  return s === 'cancelled' ? blocks.map((b) => (b.state === 'done' ? b : { key: b.key, title: b.title, state: 'locked', summary: '保修單已取消' })) : blocks
+  return [
+    { key: 'contact', title: '聯絡資料', state: 'done' },
+    { key: 'item', title: '送修項目', state: 'done' },
+    { key: 'issue', title: '異常說明', state: 'done' },
+    { key: 'accident', title: '事故報告', state: o.accident ? 'done' : 'skipped' },
+    { key: 'consent', title: '同意聲明', state: 'done' },
+  ]
 }
 
 export function toCustomerView(o: RepairOrder, now: Date): CustomerOrderView {
-  const status = STATUS_MAP[o.status]
   const blocks = blocksFor(o)
-  const delay =
-    o.status === 'waiting_parts'
-      ? { reason: '等料', eta: o.eta }
-      : o.status === 'at_manufacturer'
-        ? { reason: '等原廠', eta: o.eta }
-        : o.status === 'awaiting_quote_reply' && o.eta && ymd(now) > o.eta
-          ? { reason: '等你回覆報價' }
-          : undefined
+  const filling = allowedCustomerActions(o).includes('submit_info')
+  // 等客戶回覆報價拖過原本的預計完成日，那個日期已經不準，不顯示
+  const staleEta = o.status === 'awaiting_quote_reply' && !!o.eta && ymd(now) > o.eta
 
   return {
     orderNo: o.orderNo,
     org: o.org,
-    email: maskEmail(o.email),
+    email: o.email,
     createdAt: o.createdAt,
-    status,
-    statusLabel: status === 'completed' && repairedNothing(o) ? '已完成（未維修）' : CUSTOMER_STATUS_LABEL[status],
-    // 預計完成日只在處理中有意義；延誤又沒有新日期時（等你回覆報價），原本的日期已經不準，不顯示
-    eta: status === 'in_progress' && (!delay || delay.eta) ? o.eta : undefined,
-    delay,
+    headline: headlineFor(o),
+    phase: filling ? 'filling' : o.status === 'cancelled' ? 'cancelled' : o.status === 'delivered' ? 'done' : 'active',
+    eta: IN_SERVICE.has(o.status) && !staleEta ? o.eta : undefined,
+    etaChanged: o.status === 'waiting_parts' || o.status === 'at_manufacturer',
     blocks,
-    defaultOpen: (blocks.find((b) => b.state === 'todo') ?? blocks.find((b) => b.state === 'active'))?.key,
+    todos: filling ? ['填寫報修資料'] : [],
+    defaultTab: filling ? 'apply' : 'progress',
     allowed: allowedCustomerActions(o),
-    sendMethod: o.sendMethod,
-    returnMethod: o.returnMethod,
-    info: o.info && { ...o.info, phone: maskPhone(o.info.phone), address: maskAddress(o.info.address) },
+    info: o.info,
     accident: o.accident,
-    accidentPrefill: o.info ? accidentPrefill(o.info) : {},
-    inbound: o.inbound,
-    receivedAt: o.receivedAt,
     findings: o.findings?.map((f) => ({ ...f, notRepaired: isNotRepaired(o, f) })),
     newSerial: o.newSerial,
     quotePending: o.status === 'awaiting_quote_reply',
-    returnTrackingNo: o.returnTrackingNo,
-    deliveredAt: o.deliveredAt,
     docs: o.docs,
     timeline: o.events.flatMap((e) => (e.customerText ? [{ at: e.at, text: e.customerText }] : [])),
   }
@@ -226,6 +131,6 @@ export function notificationFor(before: RepairOrder | undefined, after: RepairOr
     .slice(before?.events.length ?? 0)
     .flatMap((e) => (e.by === 'staff' && e.customerText ? [e.customerText] : []))
   if (!lines.length) return undefined
-  const todos = toCustomerView(after, now).blocks.flatMap((b) => (b.todo ? [`需要你處理：${b.todo}`] : []))
+  const todos = toCustomerView(after, now).todos.map((t) => `需要你處理：${t}`)
   return { subject: `保修單 ${after.orderNo}：${lines.at(-1)}`, lines: [...lines, ...todos] }
 }

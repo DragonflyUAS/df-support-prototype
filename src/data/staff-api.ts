@@ -7,7 +7,9 @@ import { applyStaffAction } from '../domain/order.ts'
 import { toCustomerView } from '../domain/order-view.ts'
 import { updateOrder, useDb } from './store.ts'
 
-export { addOrder } from './store.ts'
+export { addAccount, addOrder, updateAccount } from './store.ts'
+
+export const useAccounts = () => useDb().accounts
 
 export function useStaffOrders() {
   const db = useDb()

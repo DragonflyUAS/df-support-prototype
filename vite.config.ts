@@ -2,8 +2,8 @@ import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 
-// 用相對路徑 + hash 路由，GitHub Pages 的子路徑（/df-support-prototype/）不用另外設定
+// GitHub Pages 的專案網址在 /df-support-prototype/ 底下；本機開發也掛同一個路徑，路徑問題在本機就看得到
 export default defineConfig({
-  base: './',
+  base: '/df-support-prototype/',
   plugins: [react(), tailwindcss()],
 })

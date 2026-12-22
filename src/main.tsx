@@ -1,6 +1,6 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
-import { createHashHistory, createRootRoute, createRoute, createRouter, Outlet, RouterProvider } from '@tanstack/react-router'
+import { createRootRoute, createRoute, createRouter, Outlet, RouterProvider } from '@tanstack/react-router'
 import './index.css'
 import { OfficialHome } from './pages/site/OfficialHome.tsx'
 import { StaffLayout } from './pages/staff/StaffLayout.tsx'
@@ -8,7 +8,9 @@ import { StaffNew } from './pages/staff/StaffNew.tsx'
 import { StaffOrder } from './pages/staff/StaffOrder.tsx'
 import { StaffOrderList } from './pages/staff/StaffOrderList.tsx'
 import { DemoToolbar } from './pages/DemoToolbar.tsx'
-import { Inbox } from './pages/support/Inbox.tsx'
+import { StaffAccounts } from './pages/staff/StaffAccounts.tsx'
+import { StaffInbox } from './pages/staff/StaffInbox.tsx'
+import { SupportHistory } from './pages/support/History.tsx'
 import { SupportLogin } from './pages/support/Login.tsx'
 import { SupportOrder } from './pages/support/Order.tsx'
 import { SupportLayout } from './pages/support/SupportLayout.tsx'
@@ -33,6 +35,7 @@ const supportLogin = createRoute({
 })
 const support = createRoute({ getParentRoute: () => rootRoute, id: 'support-pages', component: SupportLayout })
 const supportRoutes = [
+  createRoute({ getParentRoute: () => support, path: 'support/orders', component: SupportHistory }),
   createRoute({
     getParentRoute: () => support,
     path: 'support/orders/$orderNo',
@@ -40,7 +43,6 @@ const supportRoutes = [
     validateSearch: (s: Record<string, unknown>): { demo?: boolean } => ({ demo: s.demo === true ? true : undefined }),
     component: SupportOrder,
   }),
-  createRoute({ getParentRoute: () => support, path: 'inbox', component: Inbox }),
 ]
 
 const staff = createRoute({ getParentRoute: () => rootRoute, path: 'staff', component: StaffLayout })
@@ -48,12 +50,14 @@ const staffRoutes = [
   createRoute({ getParentRoute: () => staff, path: '/', component: StaffOrderList }),
   createRoute({ getParentRoute: () => staff, path: 'orders/$orderNo', component: StaffOrder }),
   createRoute({ getParentRoute: () => staff, path: 'new', component: StaffNew }),
+  createRoute({ getParentRoute: () => staff, path: 'accounts', component: StaffAccounts }),
+  createRoute({ getParentRoute: () => staff, path: 'inbox', component: StaffInbox }),
 ]
 
 const router = createRouter({
   routeTree: rootRoute.addChildren([home, supportLogin, support.addChildren(supportRoutes), staff.addChildren(staffRoutes)]),
-  // GitHub Pages 是靜態主機，重新整理子路徑會 404，所以用 hash 路由
-  history: createHashHistory(),
+  // 網址不帶 #。GitHub Pages 是靜態主機，直接打開子路徑會找不到檔案，靠 build 時複製出的 404.html（就是 index.html）載入 app
+  basepath: import.meta.env.BASE_URL,
   // 換頁時捲回頂端
   scrollRestoration: true,
 })
