@@ -4,15 +4,16 @@ import { createRootRoute, createRoute, createRouter, Outlet, RouterProvider } fr
 import './index.css'
 import { OfficialHome } from './pages/site/OfficialHome.tsx'
 import { StaffLayout } from './pages/staff/StaffLayout.tsx'
-import { StaffNew } from './pages/staff/StaffNew.tsx'
 import { StaffOrder } from './pages/staff/StaffOrder.tsx'
 import { StaffOrderList } from './pages/staff/StaffOrderList.tsx'
+import { DemoMail } from './pages/DemoMail.tsx'
 import { DemoToolbar } from './pages/DemoToolbar.tsx'
-import { StaffAccounts } from './pages/staff/StaffAccounts.tsx'
+import { StaffOrg, StaffOrgs } from './pages/staff/StaffOrgs.tsx'
 import { StaffInbox } from './pages/staff/StaffInbox.tsx'
 import { SupportHistory } from './pages/support/History.tsx'
 import { SupportLogin } from './pages/support/Login.tsx'
 import { SupportOrder } from './pages/support/Order.tsx'
+import { SupportReport } from './pages/support/Report.tsx'
 import { SupportLayout } from './pages/support/SupportLayout.tsx'
 
 const rootRoute = createRootRoute({
@@ -33,6 +34,18 @@ const supportLogin = createRoute({
   validateSearch: (s: Record<string, unknown>): { orderNo?: string } => ({ orderNo: typeof s.orderNo === 'string' ? s.orderNo : undefined }),
   component: SupportLogin,
 })
+// 報告頁要能整頁列印，不放在有頂部列的版面裡
+const supportReport = createRoute({
+  getParentRoute: () => rootRoute,
+  path: 'support/orders/$orderNo/report',
+  validateSearch: (s: Record<string, unknown>): { doc?: string; demo?: boolean } => ({
+    doc: typeof s.doc === 'string' ? s.doc : undefined,
+    demo: s.demo === true ? true : undefined,
+  }),
+  component: SupportReport,
+})
+// 前台的示範信箱，從示範工具另開
+const demoMail = createRoute({ getParentRoute: () => rootRoute, path: 'mail', component: DemoMail })
 const support = createRoute({ getParentRoute: () => rootRoute, id: 'support-pages', component: SupportLayout })
 const supportRoutes = [
   createRoute({ getParentRoute: () => support, path: 'support/orders', component: SupportHistory }),
@@ -49,13 +62,13 @@ const staff = createRoute({ getParentRoute: () => rootRoute, path: 'staff', comp
 const staffRoutes = [
   createRoute({ getParentRoute: () => staff, path: '/', component: StaffOrderList }),
   createRoute({ getParentRoute: () => staff, path: 'orders/$orderNo', component: StaffOrder }),
-  createRoute({ getParentRoute: () => staff, path: 'new', component: StaffNew }),
-  createRoute({ getParentRoute: () => staff, path: 'accounts', component: StaffAccounts }),
+  createRoute({ getParentRoute: () => staff, path: 'orgs', component: StaffOrgs }),
+  createRoute({ getParentRoute: () => staff, path: 'orgs/$orgId', component: StaffOrg }),
   createRoute({ getParentRoute: () => staff, path: 'inbox', component: StaffInbox }),
 ]
 
 const router = createRouter({
-  routeTree: rootRoute.addChildren([home, supportLogin, support.addChildren(supportRoutes), staff.addChildren(staffRoutes)]),
+  routeTree: rootRoute.addChildren([home, supportLogin, supportReport, demoMail, support.addChildren(supportRoutes), staff.addChildren(staffRoutes)]),
   // 網址不帶 #。GitHub Pages 是靜態主機，直接打開子路徑會找不到檔案，靠 build 時複製出的 404.html（就是 index.html）載入 app
   basepath: import.meta.env.BASE_URL,
   // 換頁時捲回頂端

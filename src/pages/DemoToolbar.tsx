@@ -1,5 +1,5 @@
 /**
- * 示範工具：畫面左下角的浮動小按鈕，點了才打開選單。放 prototype 才有的東西（最新驗證碼、一鍵填表、另開後台和客戶端、重設資料），
+ * 示範工具：畫面左下角的浮動小按鈕，點了才打開選單。放 prototype 才有的東西（最新驗證碼、一鍵填表、示範信箱、另開後台和客戶端、重設資料），
  * 讓客戶端畫面保持正式版的樣子。
  */
 import { Link } from '@tanstack/react-router'
@@ -33,7 +33,7 @@ export function DemoToolbar() {
         popoverTarget={id}
         aria-label="示範工具"
         title="示範工具"
-        className="fixed bottom-3 left-3 z-50 grid size-7 place-items-center rounded-full bg-slate-900/60 text-white opacity-20 transition-opacity hover:opacity-100 focus-visible:opacity-100"
+        className="fixed bottom-3 left-3 z-50 grid size-7 print:hidden place-items-center rounded-full bg-slate-900/60 text-white opacity-20 transition-opacity hover:opacity-100 focus-visible:opacity-100"
       >
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="size-4" aria-hidden="true">
           <path d="M9 3h6M10 3v6l-5.4 9.1A1.3 1.3 0 0 0 5.7 20h12.6a1.3 1.3 0 0 0 1.1-1.9L14 9V3M7.5 15h9" />
@@ -62,7 +62,10 @@ export function DemoToolbar() {
           <button type="button" className={item} onClick={() => window.dispatchEvent(new Event(DEMO_FILL))}>
             一鍵填表
           </button>
-          {/* 開新分頁：登入頁等驗證碼時不能離開，否則輸入到一半的狀態會不見；驗證碼在後台的示範信箱 */}
+          {/* 開新分頁：登入頁等驗證碼時不能離開，否則輸入到一半的狀態會不見 */}
+          <Link to="/mail" target="_blank" className={item}>
+            示範信箱
+          </Link>
           <Link to="/staff" target="_blank" className={item}>
             另開後台
           </Link>

@@ -15,11 +15,8 @@ export function StaffLayout() {
             <Link to="/staff" className={nav} activeProps={active} activeOptions={{ exact: true }}>
               保修單列表
             </Link>
-            <Link to="/staff/new" className={nav} activeProps={active}>
-              建立保修單
-            </Link>
-            <Link to="/staff/accounts" className={nav} activeProps={active}>
-              企業帳戶
+            <Link to="/staff/orgs" className={nav} activeProps={active}>
+              組織列表
             </Link>
             <Link to="/staff/inbox" className={nav} activeProps={active}>
               示範信箱

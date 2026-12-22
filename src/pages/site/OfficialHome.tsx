@@ -4,6 +4,8 @@ import { Link } from '@tanstack/react-router'
 const A = 'https://www.dragonflyuas.com.tw/vite/assets/'
 const CMS = 'https://cms.dragonflyuas.com.tw/uploads/'
 
+/** 深色版 logo（官網導覽列用），放在白底上 */
+export const LOGO = `${A}logo_navbar-DUmC1L6p.svg`
 /** 白色版 logo（官網頁尾用），放在深色底圖上 */
 export const LOGO_WHITE = `${A}logo_footer-CPqa8nhQ.svg`
 
@@ -74,7 +76,7 @@ export function SiteNav() {
   return (
     <div className="fixed inset-x-6 top-6 z-50 flex h-[72px] items-center justify-between rounded-xl border border-[#d9dfd9] bg-[#f9faf9]/50 px-6 shadow-[4px_4px_16px_#0000001f] backdrop-blur-[40px]">
       <Link to="/">
-        <img src={`${A}logo_navbar-DUmC1L6p.svg`} alt="Dragonfly UAS" className="h-7" />
+        <img src={LOGO} alt="Dragonfly UAS" className="h-7" />
       </Link>
       <nav className="flex items-center gap-4 text-sm font-semibold">
         {MENU.map((m) => (

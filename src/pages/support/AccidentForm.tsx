@@ -137,7 +137,7 @@ export function AccidentView({ report }: { report: AccidentReport }) {
           <dl className="divide-y divide-slate-100">
             {s.fields.map((f) => (
               <Row key={f.key} label={f.label}>
-                {f.type === 'datetime' ? report[f.key]?.replace('T', ' ') : report[f.key]}
+                {f.type === 'datetime' ? report[f.key]?.replace('T', ' ').replaceAll('-', '/') : report[f.key]}
               </Row>
             ))}
           </dl>

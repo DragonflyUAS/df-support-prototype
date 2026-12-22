@@ -14,6 +14,7 @@ export type InternalStatus =
   | 'ready_to_return'
   | 'returning'
   | 'delivered'
+  | 'closed'
   | 'cancelled'
 
 export const INTERNAL_STATUS_LABEL: Record<InternalStatus, string> = {
@@ -24,9 +25,10 @@ export const INTERNAL_STATUS_LABEL: Record<InternalStatus, string> = {
   waiting_parts: '等料',
   at_manufacturer: '送原廠',
   repairing: '維修中',
-  ready_to_return: '待交還',
-  returning: '交還中',
-  delivered: '已送達',
+  ready_to_return: '待出貨',
+  returning: '已出貨',
+  delivered: '已簽收',
+  closed: '已結案',
   cancelled: '已取消',
 }
 
@@ -189,17 +191,27 @@ export interface Finding {
   resolution: 'repair' | 'replace'
 }
 
+/** 客戶報修進度上的固定節點，依先後順序 */
+export const PROGRESS_STEPS = ['submitted', 'received', 'inspected', 'repaired', 'shipped', 'signed', 'closed'] as const
+export type ProgressStep = (typeof PROGRESS_STEPS)[number]
+
 export interface OrderEvent {
   at: string
   by: 'staff' | 'customer'
   staffText: string
   /** 客戶看得到的說法；沒有就表示客戶看不到這筆 */
   customerText?: string
+  /**
+   * 這筆完成了哪個流程步驟：客戶進度的節點，加上只有後台清單才有的報價回覆（quoted）。
+   * 沒有的是步驟之間的狀況（等料、送原廠、資料修改）
+   */
+  step?: ProgressStep | 'quoted' | 'cancelled'
 }
 
 export interface RepairOrder {
   orderNo: string
-  org: string
+  /** 組織的 id；名稱放在組織資料，改名後所有保修單跟著變 */
+  orgId: string
   email: string
   createdAt: string
   status: InternalStatus
@@ -216,7 +228,7 @@ export interface RepairOrder {
 }
 
 export interface NewOrderInput {
-  org: string
+  orgId: string
   email: string
 }
 
@@ -233,8 +245,10 @@ export type StaffAction =
   | { type: 'send_to_manufacturer' }
   | { type: 'manufacturer_returned' }
   | { type: 'complete_repair'; newSerial?: string }
-  | { type: 'dispatch'; trackingNo?: string }
+  /** 寄回的要填物流商和物流單號，專人送回的都不填 */
+  | { type: 'dispatch'; carrier?: string; trackingNo?: string }
   | { type: 'mark_delivered' }
+  | { type: 'close' }
   | { type: 'cancel' }
   | { type: 'edit_info'; info: RepairInfo }
   | { type: 'edit_accident'; report: AccidentReport }
@@ -270,6 +284,7 @@ const STAFF_CAN: Record<StaffAction['type'], (o: RepairOrder) => boolean> = {
   complete_repair: (o) => o.status === 'repairing',
   dispatch: (o) => o.status === 'ready_to_return',
   mark_delivered: (o) => o.status === 'returning',
+  close: (o) => o.status === 'delivered',
   cancel: (o) => beforeReceipt(o.status),
   edit_info: (o) => !!o.info && o.status !== 'cancelled',
   edit_accident: (o) => !!o.info?.accident && o.status !== 'cancelled',
@@ -279,13 +294,14 @@ export const allowedCustomerActions = (o: RepairOrder) =>
   (Object.keys(CUSTOMER_CAN) as CustomerAction['type'][]).filter((t) => CUSTOMER_CAN[t](o))
 export const allowedStaffActions = (o: RepairOrder) => (Object.keys(STAFF_CAN) as StaffAction['type'][]).filter((t) => STAFF_CAN[t](o))
 
-function log(o: RepairOrder, now: Date, by: OrderEvent['by'], staffText: string, customerText?: string): RepairOrder {
-  return { ...o, events: [...o.events, { at: now.toISOString(), by, staffText, customerText }] }
+function log(o: RepairOrder, now: Date, by: OrderEvent['by'], staffText: string, customerText?: string, step?: OrderEvent['step']): RepairOrder {
+  return { ...o, events: [...o.events, { at: now.toISOString(), by, staffText, customerText, step }] }
 }
 
+/** 建單只記在後台：客戶的報修進度從送出報修資料開始算。建單通知信另外寄，見 notificationFor */
 export function createOrder(input: NewOrderInput, orderNo: string, now: Date): RepairOrder {
   const o: RepairOrder = { ...input, orderNo, createdAt: now.toISOString(), status: 'awaiting_info', docs: [], events: [] }
-  return log(o, now, 'staff', '客服建單', '客服已建立保修單，請填寫報修資料')
+  return log(o, now, 'staff', '客服建單')
 }
 
 export function applyCustomerAction(o: RepairOrder, a: CustomerAction, now: Date): RepairOrder {
@@ -297,34 +313,34 @@ export function applyCustomerAction(o: RepairOrder, a: CustomerAction, now: Date
       const accident = a.info.accident ? a.accident : undefined
       // 寄件、取件在 LINE 約，系統只記收件
       const next: RepairOrder = { ...o, info: a.info, accident, status: 'awaiting_receipt' }
-      return accident
-        ? log(next, now, 'customer', '客戶送出報修資料與飛航事故報告', '你送出了報修資料與飛航事故報告')
-        : log(next, now, 'customer', '客戶送出報修資料', '你送出了報修資料')
+      return log(next, now, 'customer', accident ? '客戶送出報修資料與飛航事故報告' : '客戶送出報修資料', '已送出報修資料', 'submitted')
     }
   }
 }
 
 export function applyStaffAction(o: RepairOrder, a: StaffAction, now: Date): RepairOrder {
   if (!STAFF_CAN[a.type](o)) throw new Error(`目前不能執行 ${a.type}`)
-  const staff = (next: RepairOrder, staffText: string, customerText?: string) => log(next, now, 'staff', staffText, customerText)
+  const staff = (next: RepairOrder, staffText: string, customerText?: string, step?: OrderEvent['step']) => log(next, now, 'staff', staffText, customerText, step)
   switch (a.type) {
     case 'receive':
-      return staff({ ...o, status: 'inspecting', receivedAt: now.toISOString() }, '收件', '已收到設備，開始檢測')
+      return staff({ ...o, status: 'inspecting', receivedAt: now.toISOString() }, '收件', '已收到設備，開始檢測', 'received')
     case 'submit_inspection': {
       const paid = a.findings.some((f) => f.coverage === 'paid')
       const docs = [...o.docs, { name: '檢測報告', at: now.toISOString() }]
       return staff(
         { ...o, findings: a.findings, docs, status: paid ? 'awaiting_quote_reply' : 'repairing' },
         paid ? '登記檢測結果，有自費項目，等客戶回覆報價' : '登記檢測結果，全部保固內',
-        paid ? '檢測完成，有自費項目，報價會由客服另外提供。檢測報告可以下載' : '檢測完成，開始維修。檢測報告可以下載',
+        paid ? '已檢測完成，有自費項目，報價由客服另外提供' : '已檢測完成，開始維修',
+        'inspected',
       )
     }
     case 'record_quote_reply': {
-      if (a.reply === 'accepted') return staff({ ...o, quoteReply: 'accepted', status: 'repairing' }, '登記報價回覆：同意', '已收到你的報價回覆，開始維修')
+      if (a.reply === 'accepted') return staff({ ...o, quoteReply: 'accepted', status: 'repairing' }, '登記報價回覆：同意', '已收到你的報價回覆，開始維修', 'quoted')
       const next: RepairOrder = { ...o, quoteReply: 'declined' }
+      // 全部不修就沒有維修這一步，這筆直接當成「維修」節點，寫明未維修
       return repairedNothing(next)
-        ? staff({ ...next, status: 'ready_to_return' }, '登記報價回覆：不修，原機退回', '已收到你的回覆：自費項目不修，原機退回')
-        : staff({ ...next, status: 'repairing' }, '登記報價回覆：自費項目不修', '已收到你的回覆：自費項目不修，保固內項目繼續維修')
+        ? staff({ ...next, status: 'ready_to_return' }, '登記報價回覆：不修，原機退回', '未維修，原機退回', 'repaired')
+        : staff({ ...next, status: 'repairing' }, '登記報價回覆：自費項目不修', '已收到你的回覆：自費項目不修，保固內項目繼續維修', 'quoted')
     }
     case 'wait_parts':
       return staff({ ...o, status: 'waiting_parts' }, '等料', '等待零件到貨')
@@ -336,19 +352,23 @@ export function applyStaffAction(o: RepairOrder, a: StaffAction, now: Date): Rep
       return staff({ ...o, status: 'repairing' }, '原廠退回', '原廠處理完成，繼續維修')
     case 'complete_repair': {
       if (needsNewSerial(o) && !a.newSerial) throw new Error('有換新項目，要填新機序號')
-      const docs = [...o.docs, { name: '維修報告', at: now.toISOString() }]
       const replaced = a.newSerial ? `，換新機，新序號 ${a.newSerial}` : ''
-      return staff({ ...o, status: 'ready_to_return', newSerial: a.newSerial || undefined, docs }, `維修完成${replaced}`, `維修完成${replaced}。維修報告可以下載`)
+      return staff({ ...o, status: 'ready_to_return', newSerial: a.newSerial || undefined }, `維修完成${replaced}`, `已維修完成${replaced}`, 'repaired')
     }
     case 'dispatch': {
-      // 寄回或派人送回都走這裡，寄回的才有物流單號
-      const tracking = a.trackingNo ? `，物流單號 ${a.trackingNo}` : ''
-      return staff({ ...o, status: 'returning', returnTrackingNo: a.trackingNo || undefined }, `交還出貨${tracking}`, `設備已交還出貨${tracking}`)
+      // 寄回或專人送回都走這裡，寄回的才有物流商和物流單號
+      if (!a.carrier !== !a.trackingNo) throw new Error('寄回要同時填物流商和物流單號')
+      const shipping = a.carrier ? `，物流商 ${a.carrier}，物流單號 ${a.trackingNo}` : ''
+      return staff({ ...o, status: 'returning', returnTrackingNo: a.trackingNo || undefined }, `出貨${shipping}`, `設備已出貨${shipping}`, 'shipped')
     }
     case 'mark_delivered':
-      return staff({ ...o, status: 'delivered', deliveredAt: now.toISOString() }, '已送達', '設備已送達')
+      return staff({ ...o, status: 'delivered', deliveredAt: now.toISOString() }, '登記客戶簽收', '客戶已簽收', 'signed')
+    case 'close': {
+      const docs = [...o.docs, { name: '維修報告', at: now.toISOString() }]
+      return staff({ ...o, status: 'closed', docs }, '結案', '已結案，維修報告可以下載', 'closed')
+    }
     case 'cancel':
-      return staff({ ...o, status: 'cancelled' }, '取消保修單', '保修單已取消')
+      return staff({ ...o, status: 'cancelled' }, '取消保修單', '保修單已取消', 'cancelled')
     case 'edit_info':
       // 沒改任何東西就不記紀錄、不寄信
       if (JSON.stringify(o.info) === JSON.stringify(a.info)) return o

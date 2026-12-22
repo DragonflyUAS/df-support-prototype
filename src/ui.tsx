@@ -27,9 +27,14 @@ export const StatusTag = ({ view }: { view: Pick<CustomerOrderView, 'phase' | 'h
   <span className={`shrink-0 rounded-full px-3 py-1 text-sm font-medium ${PHASE_COLOR[view.phase]}`}>{view.headline}</span>
 )
 
+/** 送修項目：型號加「整箱送回」或配件名稱，申請歷史和報告頁共用。沒填報修資料就取消的單回空字串，狀態寫已取消就夠了，不再提醒填寫 */
+export const itemOf = (v: Pick<CustomerOrderView, 'info' | 'phase'>) =>
+  v.info ? `${v.info.model}・${v.info.kind === 'kit' ? '整箱送回' : v.info.part}` : v.phase === 'cancelled' ? '' : '尚未填寫報修資料'
+
+/** 日期一律 年/月/日，例如 2026/12/22 14:30 */
 export const dateTime = (iso: string) =>
-  new Date(iso).toLocaleString('zh-TW', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false })
-export const date = (iso: string) => new Date(iso).toLocaleDateString('sv-SE')
+  new Date(iso).toLocaleString('zh-TW', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false })
+export const date = (iso: string) => new Date(iso).toLocaleDateString('zh-TW', { year: 'numeric', month: '2-digit', day: '2-digit' })
 
 export function Field({
   label,

@@ -5,16 +5,21 @@ import { useMemo } from 'react'
 import type { StaffAction } from '../domain/order.ts'
 import { applyStaffAction } from '../domain/order.ts'
 import { toCustomerView } from '../domain/order-view.ts'
-import { updateOrder, useDb } from './store.ts'
+import { orgName, updateOrder, useDb } from './store.ts'
 
-export { addAccount, addOrder, updateAccount } from './store.ts'
+export { addAccount, addOrder, addOrg, renameOrg, updateAccount } from './store.ts'
 
 export const useAccounts = () => useDb().accounts
+/** 組織依名稱排序 */
+export const useOrgs = () => {
+  const orgs = useDb().orgs
+  return useMemo(() => [...orgs].sort((a, b) => a.name.localeCompare(b.name, 'zh-Hant')), [orgs])
+}
 
 export function useStaffOrders() {
   const db = useDb()
   return useMemo(() => {
-    return [...db.orders].reverse().map((o) => ({ order: o, view: toCustomerView(o) }))
+    return [...db.orders].reverse().map((o) => ({ order: o, view: toCustomerView(o, orgName(db, o.orgId)) }))
   }, [db])
 }
 

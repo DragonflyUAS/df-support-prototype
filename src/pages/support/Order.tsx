@@ -1,11 +1,11 @@
 /**
- * 保修單頁：上方三個分頁。報修申請放客戶寫的東西（左邊清單一個群組一項、右邊內容，底部「下一步」接著走），
- * 報修進度是進度歷程，維修結果是檢測結果和報告。選中的分頁記在網址最後的 #（例如 …?demo=true#progress），重新整理或分享連結都會停在同一頁。
- * 用保修單號登入只看得到這一張；用企業帳戶登入的，單號上方有連結回申請歷史。
+ * 保修單頁：上方三個分頁。報修申請放客戶寫的東西（左邊清單一個群組一項、右邊內容，底部「繼續」接著走），
+ * 報修進度是固定的進度節點，維修結果是檢測結果和報告。選中的分頁記在網址最後的 #（例如 …?demo=true#progress），重新整理或分享連結都會停在同一頁。
+ * 用保修單號登入只看得到這一張；用組織帳戶登入的，組織名稱連回申請歷史，而且只能查詢、不能填報修資料。
  */
-import { Link, useLocation, useNavigate, useParams, useSearch } from '@tanstack/react-router'
+import { Link, Navigate, useLocation, useNavigate, useParams, useSearch } from '@tanstack/react-router'
 import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react'
-import { customerAct, isVerified, useAccount, useCustomerOrder } from '../../data/customer-api.ts'
+import { canFill, customerAct, isVerified, useAccount, useCustomerOrder } from '../../data/customer-api.ts'
 import type { CustomerAction } from '../../domain/order.ts'
 import type { Block, BlockKey, CustomerOrderView, OrderTab } from '../../domain/order-view.ts'
 import { CheckIcon, date, dateTime, Field, Row, StatusTag, SupportFooter } from '../../ui.tsx'
@@ -18,19 +18,11 @@ export function SupportOrder() {
   const { demo } = useSearch({ strict: false })
   const view = useCustomerOrder(orderNo)
 
-  if (!demo && !isVerified(orderNo)) {
-    return (
-      <div className="card mx-auto mt-10 max-w-md text-center">
-        <p className="text-slate-700">請先登入，才能查看這張保修單。</p>
-        <Link to="/support" search={{ orderNo }} className="btn btn-primary mt-4">
-          前往登入
-        </Link>
-      </div>
-    )
-  }
+  // 還沒登入（例如點信裡的連結）直接到登入頁，單號帶好，登入後回到這張單
+  if (!demo && !isVerified(orderNo)) return <Navigate to="/support" search={{ orderNo }} replace />
   if (!view) return <p className="card mx-auto mt-10 max-w-md text-center text-slate-700">查不到這張保修單。</p>
   // 換到另一張單時重設選中的分頁和項目
-  return <OrderPage key={view.orderNo} view={view} />
+  return <OrderPage key={view.orderNo} view={view} mayFill={!!demo || canFill(orderNo)} />
 }
 
 const TABS: { key: OrderTab; label: string }[] = [
@@ -41,10 +33,12 @@ const TABS: { key: OrderTab; label: string }[] = [
 
 const openable = (b: Block) => b.state !== 'locked' && b.state !== 'skipped'
 
-function OrderPage({ view }: { view: CustomerOrderView }) {
+function OrderPage({ view, mayFill }: { view: CustomerOrderView; mayFill: boolean }) {
   const act = (a: CustomerAction) => customerAct(view.orderNo, a)
   const can = (t: CustomerAction['type']) => view.allowed.includes(t)
-  const filling = can('submit_info')
+  // 還沒送出報修資料：用單號登入的可以填；組織帳戶只看得到「等待填單人填寫」
+  const awaitingInfo = can('submit_info')
+  const filling = awaitingInfo && mayFill
   const account = useAccount()
 
   const [selected, setSelected] = useState<BlockKey>('contact')
@@ -52,7 +46,7 @@ function OrderPage({ view }: { view: CustomerOrderView }) {
   // 還沒走到的分頁不能點：送出報修資料前的報修進度、檢測完成前的維修結果；取消的保修單連報修申請都打不開
   const disabled: Record<OrderTab, boolean> = {
     apply: !view.blocks.some(openable),
-    progress: filling,
+    progress: awaitingInfo,
     result: !view.findings,
   }
   // 網址沒指定分頁、或指定的分頁現在打不開，就停在預設分頁
@@ -76,9 +70,9 @@ function OrderPage({ view }: { view: CustomerOrderView }) {
       <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-4 px-4 py-4 md:min-h-0">
         <section className="card grid gap-3 p-3">
           <div className="grid gap-0.5 px-1">
-            {/* 用企業帳戶登入的，組織名稱連回申請歷史 */}
+            {/* 用組織帳戶登入的，組織名稱連回申請歷史 */}
             <h1 className="flex flex-wrap gap-x-2 text-base text-slate-900">
-              {account?.org === view.org ? (
+              {account?.orgId === view.orgId ? (
                 <Link to="/support/orders" className="text-brand hover:underline">
                   {view.org}
                 </Link>
@@ -114,7 +108,7 @@ function OrderPage({ view }: { view: CustomerOrderView }) {
         </section>
 
         <div id="panel-apply" role="tabpanel" aria-labelledby="tab-apply" hidden={tab !== 'apply'} className="md:min-h-0 md:flex-1">
-          <ApplyPanel view={view} act={act} can={can} filling={filling} selected={selected} onSelect={setSelected} />
+          <ApplyPanel view={view} act={act} filling={filling} selected={selected} onSelect={setSelected} />
         </div>
         <section id="panel-progress" role="tabpanel" aria-labelledby="tab-progress" hidden={tab !== 'progress'} className="card md:min-h-0 md:flex-1 md:overflow-y-auto">
           <ProgressPanel view={view} />
@@ -134,14 +128,12 @@ function OrderPage({ view }: { view: CustomerOrderView }) {
 function ApplyPanel({
   view,
   act,
-  can,
   filling,
   selected,
   onSelect,
 }: {
   view: CustomerOrderView
   act: (a: CustomerAction) => void
-  can: (t: CustomerAction['type']) => boolean
   filling: boolean
   selected: BlockKey
   onSelect: (k: BlockKey) => void
@@ -164,8 +156,14 @@ function ApplyPanel({
   // 填寫中答了「沒有發生在飛行中」，事故報告用不到，清單裡變灰
   const [skipAccident, setSkipAccident] = useState(false)
   const [filled, setFilled] = useState<InfoStep[]>([])
-  const blocks = filling && skipAccident ? view.blocks.map((b) => (b.key === 'accident' ? { ...b, state: 'skipped' as const } : b)) : view.blocks
   const info = view.info
+  // 組織帳戶打開待填的單：還沒有內容，清單項目都不能點，只顯示等待訊息
+  const waiting = !filling && !info
+  const blocks = waiting
+    ? view.blocks.map((b) => ({ ...b, state: 'locked' as const }))
+    : filling && skipAccident
+      ? view.blocks.map((b) => (b.key === 'accident' ? { ...b, state: 'skipped' as const } : b))
+      : view.blocks
   const current = blocks.find((b) => b.key === selected) ?? blocks[0]
   const next = blocks.slice(blocks.indexOf(current) + 1).find(openable)
   const panel = (key: BlockKey, node: ReactNode) => <div hidden={selected !== key}>{node}</div>
@@ -198,6 +196,9 @@ function ApplyPanel({
           ) : (
             <>
             <div ref={body} className="px-5 py-4 md:min-h-0 md:flex-1 md:overflow-y-auto">
+            {waiting && (
+              <p className="text-sm text-slate-600">等待填單人填寫報修資料。填單人用保修單號登入填寫，送出後這裡就看得到內容。</p>
+            )}
             {info && (
               <>
                 {(['contact', 'item', 'issue'] as const).map((key) => (
@@ -238,7 +239,7 @@ function ApplyPanel({
               </>
             )}
             </div>
-            {next && (
+            {next && info && (
               <div className="flex justify-end border-t border-slate-100 px-5 py-1.5">
                 <button type="button" className="btn btn-primary h-9" onClick={() => select(next.key)}>
                   繼續
@@ -282,55 +283,105 @@ function ItemButton({ item, selected, filled, onSelect }: { item: Block; selecte
   )
 }
 
+/** 報修進度：固定的節點由上往下，走過的打勾附時間，最後走過的是目前狀況、標成重點，還沒走到的灰色 */
 function ProgressPanel({ view }: { view: CustomerOrderView }) {
-  // 依時間先後排，最新的一筆在最下面、標成重點
-  const last = view.timeline.length - 1
+  const current = view.progress.findLast((n) => n.at)
+  const report = view.docs.find((d) => d.name === '維修報告')
   return (
     <div className="grid gap-6">
-      <div>
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <StatusTag view={view} />
+        <p className="text-xs text-slate-500">進度通知會寄到 {view.email}</p>
       </div>
-      <ol className="ml-1.5 border-l border-slate-200">
-        {view.timeline.map((t, i) => (
-          <li key={t.at + t.text} className="relative pb-5 pl-5 last:pb-0">
-            <span className={`absolute top-1.5 -left-[5px] size-2.5 rounded-full ring-4 ring-white ${i === last ? 'bg-brand' : 'bg-slate-300'}`} />
-            <p className="text-xs text-slate-400">{dateTime(t.at)}</p>
-            <p className={`text-sm ${i === last ? 'font-medium text-slate-900' : 'text-slate-700'}`}>{t.text}</p>
-          </li>
-        ))}
+      <ol>
+        {view.progress.map((n, i) => {
+          const next = view.progress[i + 1]
+          return (
+            <li key={n.key} className="relative flex gap-3 pb-6 last:pb-0">
+              {/* 節點之間的連線：下一個節點也走過了才上色 */}
+              {next && <span aria-hidden="true" className={`absolute top-7 bottom-1 left-[11px] w-0.5 rounded-full ${next.at ? 'bg-brand' : 'bg-slate-200'}`} />}
+              <StepMarker state={n.key === 'cancelled' ? 'cancelled' : n.at ? 'done' : 'todo'} current={n === current} />
+              <div className="min-w-0 pt-0.5">
+                <p className={`text-sm ${n === current ? 'font-semibold text-slate-900' : n.at ? 'text-slate-700' : 'text-slate-400'}`}>{n.text}</p>
+                {n.at && <p className="text-xs text-slate-400">{dateTime(n.at)}</p>}
+                {n.notes.length > 0 && (
+                  <ul className="mt-2 grid gap-1.5">
+                    {n.notes.map((x) => (
+                      <li key={x.at + x.text} className="text-sm text-slate-600">
+                        {x.text}
+                        <span className="ml-2 text-xs text-slate-400">{dateTime(x.at)}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {n.key === 'closed' && report && <ReportLink orderNo={view.orderNo} doc={report.name} className="mt-2 inline-block text-sm" label="下載維修報告" />}
+              </div>
+            </li>
+          )
+        })}
       </ol>
     </div>
+  )
+}
+
+/** 流程節點的圓點：客戶的報修進度和後台的流程清單共用。current 加外圈；後台目前要做的那一項還沒做，是品牌色空心圈 */
+export function StepMarker({ state, current }: { state: 'done' | 'todo' | 'cancelled'; current: boolean }) {
+  const base = `relative grid size-6 shrink-0 place-items-center rounded-full ${current ? 'ring-4 ring-brand/15' : ''}`
+  if (state === 'todo') return <span className={`${base} border-2 bg-white ${current ? 'border-brand' : 'border-slate-300'}`} />
+  return (
+    <span className={`${base} ${state === 'done' ? 'bg-brand' : 'bg-slate-400'} text-white`}>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" className="size-3.5" aria-hidden="true">
+        <path d={state === 'done' ? 'm5 12.5 4.5 4.5L19 7.5' : 'M7 7l10 10M17 7 7 17'} />
+      </svg>
+    </span>
+  )
+}
+
+/** 打開示範報告頁。同一個分頁開：新分頁拿不到這個分頁的登入狀態 */
+function ReportLink({ orderNo, doc, label, className = '' }: { orderNo: string; doc: string; label: string; className?: string }) {
+  const { demo } = useSearch({ strict: false })
+  return (
+    <Link to="/support/orders/$orderNo/report" params={{ orderNo }} search={{ doc, demo }} className={`font-medium text-brand hover:underline ${className}`}>
+      {label}
+    </Link>
   )
 }
 
 const resolutionLabel = (f: NonNullable<CustomerOrderView['findings']>[number]) =>
   f.notRepaired ? '不修' : f.resolution === 'replace' ? '換新' : '維修'
 
+/** 檢測結果表：維修結果分頁和報告頁共用 */
+export function FindingsTable({ findings = [] }: { findings: CustomerOrderView['findings'] }) {
+  return (
+    <table className="w-full text-left text-sm">
+      <thead className="text-slate-500">
+        <tr>
+          <th className="py-2 font-normal">項目</th>
+          <th className="py-2 font-normal">檢測結果</th>
+          <th className="py-2 font-normal">處理方式</th>
+          <th className="py-2 text-right font-normal">費用歸屬</th>
+        </tr>
+      </thead>
+      <tbody className="divide-y divide-slate-100 border-t border-slate-100">
+        {findings.map((f) => (
+          <tr key={f.target + f.finding} className="align-top">
+            <td className="py-2.5 pr-3 text-slate-900">{f.target}</td>
+            <td className="py-2.5 pr-3 text-slate-700">{f.finding}</td>
+            <td className="py-2.5 pr-3 text-slate-700">{resolutionLabel(f)}</td>
+            <td className="py-2.5 text-right text-slate-700">{f.coverage === 'warranty' ? '保固內' : '自費'}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  )
+}
+
 function ResultPanel({ view }: { view: CustomerOrderView }) {
   return (
     <div className="grid gap-6">
       <div className="grid gap-3">
         <h2 className="text-lg font-semibold text-slate-900">檢測結果</h2>
-        <table className="w-full text-left text-sm">
-          <thead className="text-slate-500">
-            <tr>
-              <th className="py-2 font-normal">項目</th>
-              <th className="py-2 font-normal">檢測結果</th>
-              <th className="py-2 font-normal">處理方式</th>
-              <th className="py-2 text-right font-normal">費用歸屬</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-100 border-t border-slate-100">
-            {view.findings?.map((f) => (
-              <tr key={f.target + f.finding} className="align-top">
-                <td className="py-2.5 pr-3 text-slate-900">{f.target}</td>
-                <td className="py-2.5 pr-3 text-slate-700">{f.finding}</td>
-                <td className="py-2.5 pr-3 text-slate-700">{resolutionLabel(f)}</td>
-                <td className="py-2.5 text-right text-slate-700">{f.coverage === 'warranty' ? '保固內' : '自費'}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <FindingsTable findings={view.findings} />
         {view.quotePending && <p className="rounded-lg bg-amber-50 px-4 py-2.5 text-sm text-amber-900">有自費項目，報價會由客服另外提供。</p>}
       </div>
       {view.newSerial && (
@@ -342,9 +393,12 @@ function ResultPanel({ view }: { view: CustomerOrderView }) {
         <h2 className="text-lg font-semibold text-slate-900">報告</h2>
         <ul className="grid gap-2">
           {view.docs.map((d) => (
-            <li key={d.name} className="flex items-center justify-between text-sm">
+            <li key={d.name} className="flex items-center justify-between gap-3 text-sm">
               <span className="text-slate-700">{d.name}</span>
-              <span className="text-slate-400">{date(d.at)}</span>
+              <span className="flex items-center gap-4">
+                <span className="text-slate-400">{date(d.at)}</span>
+                <ReportLink orderNo={view.orderNo} doc={d.name} label="下載" />
+              </span>
             </li>
           ))}
         </ul>

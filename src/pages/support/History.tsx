@@ -1,24 +1,20 @@
 /**
- * 申請歷史：用企業帳戶登入後的首頁。最上面是帳戶資料，接著是進行中的保修單卡片，最下面是已結束的保修單表格。
+ * 申請歷史：用組織帳戶登入後的首頁。最上面是帳戶資料，接著是進行中的保修單卡片，最下面是已結束的保修單表格。
  * 點卡片或單號打開保修單頁，不用再收驗證碼。
  */
 import { Link } from '@tanstack/react-router'
 import { type FormEvent, useState } from 'react'
 import { updateMyAccount, useAccountOrders } from '../../data/customer-api.ts'
-import type { EnterpriseAccount } from '../../data/store.ts'
+import type { OrgAccount } from '../../data/store.ts'
 import type { CustomerOrderView } from '../../domain/order-view.ts'
-import { date, Field, StatusTag, SupportFooter } from '../../ui.tsx'
-
-// 沒填報修資料就取消的單，狀態寫已取消就夠了，不再提醒填寫
-const itemOf = (v: CustomerOrderView) =>
-  v.info ? `${v.info.model}・${v.info.kind === 'kit' ? '整箱送回' : v.info.part}` : v.phase === 'cancelled' ? '' : '尚未填寫報修資料'
+import { date, Field, itemOf, StatusTag, SupportFooter } from '../../ui.tsx'
 
 export function SupportHistory() {
   const data = useAccountOrders()
   if (!data) {
     return (
       <div className="card mx-auto mt-10 max-w-md text-center">
-        <p className="text-slate-700">請先用企業帳戶登入，才能查看申請歷史。</p>
+        <p className="text-slate-700">請先用組織帳戶登入，才能查看申請歷史。</p>
         <Link to="/support" className="btn btn-primary mt-4">
           前往登入
         </Link>
@@ -55,7 +51,7 @@ export function SupportHistory() {
               <table className="w-full text-left text-sm whitespace-nowrap">
                 <thead className="border-b border-slate-200 text-slate-500">
                   <tr>
-                    {['保修單號', '狀態', '送修項目', '序號', '建單'].map((h) => (
+                    {['保修單號', '狀態', '送修項目', '序號', '送出'].map((h) => (
                       <th key={h} className="px-4 py-3 font-normal">
                         {h}
                       </th>
@@ -75,7 +71,7 @@ export function SupportHistory() {
                       </td>
                       <td className="px-4 py-3 text-slate-700">{itemOf(v) || '—'}</td>
                       <td className="px-4 py-3 font-mono text-slate-700">{v.info?.serial || '—'}</td>
-                      <td className="px-4 py-3 text-slate-500">{date(v.createdAt)}</td>
+                      <td className="px-4 py-3 text-slate-500">{v.submittedAt ? date(v.submittedAt) : '—'}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -92,7 +88,7 @@ export function SupportHistory() {
 }
 
 /** 帳戶資料：聯絡人和電話客戶可以自己改，組織和 email 唯讀 */
-function ProfileCard({ account }: { account: EnterpriseAccount }) {
+function ProfileCard({ account }: { account: OrgAccount & { org: string } }) {
   const [draft, setDraft] = useState<{ name: string; phone: string }>()
   const [errors, setErrors] = useState<Record<string, string>>({})
 
@@ -191,7 +187,8 @@ function OrderCard({ view: v }: { view: CustomerOrderView }) {
             序號 <span className="font-mono text-slate-700">{v.info.serial}</span>
           </p>
         )}
-        <p className="mt-1 text-xs text-slate-500">建單 {date(v.createdAt)}</p>
+        {/* 客戶看到的時間從送出報修資料起算，建單時間只有後台看得到 */}
+        {v.submittedAt && <p className="mt-1 text-xs text-slate-500">送出 {date(v.submittedAt)}</p>}
       </div>
     </Link>
   )
