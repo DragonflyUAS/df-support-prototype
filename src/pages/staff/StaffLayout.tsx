@@ -18,9 +18,6 @@ export function StaffLayout() {
             <Link to="/staff/orgs" className={nav} activeProps={active}>
               組織列表
             </Link>
-            <Link to="/staff/inbox" className={nav} activeProps={active}>
-              示範信箱
-            </Link>
           </nav>
         </div>
       </header>

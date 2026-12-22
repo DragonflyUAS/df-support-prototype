@@ -9,7 +9,6 @@ import { StaffOrderList } from './pages/staff/StaffOrderList.tsx'
 import { DemoMail } from './pages/DemoMail.tsx'
 import { DemoToolbar } from './pages/DemoToolbar.tsx'
 import { StaffOrg, StaffOrgs } from './pages/staff/StaffOrgs.tsx'
-import { StaffInbox } from './pages/staff/StaffInbox.tsx'
 import { SupportHistory } from './pages/support/History.tsx'
 import { SupportLogin } from './pages/support/Login.tsx'
 import { SupportOrder } from './pages/support/Order.tsx'
@@ -64,7 +63,6 @@ const staffRoutes = [
   createRoute({ getParentRoute: () => staff, path: 'orders/$orderNo', component: StaffOrder }),
   createRoute({ getParentRoute: () => staff, path: 'orgs', component: StaffOrgs }),
   createRoute({ getParentRoute: () => staff, path: 'orgs/$orgId', component: StaffOrg }),
-  createRoute({ getParentRoute: () => staff, path: 'inbox', component: StaffInbox }),
 ]
 
 const router = createRouter({
