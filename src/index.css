@@ -1,0 +1,73 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: Montserrat, "Noto Sans TC", sans-serif;
+  --color-brand: #0957c3;
+  --color-brand-dark: #074ba8;
+}
+
+@layer components {
+  .btn { @apply inline-flex h-10 items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-white px-4 text-sm font-medium text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50; }
+  .btn-primary { @apply border-brand bg-brand text-white hover:bg-brand-dark; }
+  .btn-danger { @apply border-rose-300 text-rose-700 hover:bg-rose-50; }
+  .input { @apply h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-brand focus:ring-3 focus:ring-brand/20 focus:outline-none aria-invalid:border-rose-500 disabled:bg-slate-50 disabled:text-slate-500; }
+  textarea.input { @apply h-auto py-2 leading-relaxed; }
+  /* 保修單分頁：向右的箭頭，一格接一格代表進度；第一格左邊是平的，後面的左邊凹進去接住前一格的尖端。
+     後一格往左疊進前一格尖端的範圍，兩格之間只留 4px 縫 */
+  .step-arrow { --tip: 14px; clip-path: polygon(0 0, calc(100% - var(--tip)) 0, 100% 50%, calc(100% - var(--tip)) 100%, 0 100%, var(--tip) 50%); }
+  .step-arrow:first-child { clip-path: polygon(0 0, calc(100% - var(--tip)) 0, 100% 50%, calc(100% - var(--tip)) 100%, 0 100%); }
+  .step-arrow:last-child { clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%, var(--tip) 50%); }
+  .step-arrow + .step-arrow { margin-left: calc(4px - var(--tip)); }
+  /* 支援 shape() 的瀏覽器把每個角磨圓一點，不支援的維持尖角。角兩側各退一小段、用角當控制點畫曲線：
+     水平和垂直邊退 --r，斜邊退整條斜邊的 15%（--dx、--dy） */
+  @supports (clip-path: shape(from 0 0, line to 1px 1px)) {
+    .step-arrow {
+      --r: 4px; --dx: calc(var(--tip) * 0.15); --dy: 7.5%;
+      clip-path: shape(from var(--r) 0,
+      hline to calc(100% - var(--tip) - var(--r)),
+      curve to calc(100% - var(--tip) + var(--dx)) var(--dy) with calc(100% - var(--tip)) 0,
+      line to calc(100% - var(--dx)) calc(50% - var(--dy)),
+      curve to calc(100% - var(--dx)) calc(50% + var(--dy)) with 100% 50%,
+      line to calc(100% - var(--tip) + var(--dx)) calc(100% - var(--dy)),
+      curve to calc(100% - var(--tip) - var(--r)) 100% with calc(100% - var(--tip)) 100%,
+      hline to var(--r),
+      curve to var(--dx) calc(100% - var(--dy)) with 0 100%,
+      line to calc(var(--tip) - var(--dx)) calc(50% + var(--dy)),
+      curve to calc(var(--tip) - var(--dx)) calc(50% - var(--dy)) with var(--tip) 50%,
+      line to var(--dx) var(--dy),
+      curve to var(--r) 0 with 0 0,
+      close);
+    }
+    .step-arrow:first-child {
+      clip-path: shape(from var(--r) 0,
+      hline to calc(100% - var(--tip) - var(--r)),
+      curve to calc(100% - var(--tip) + var(--dx)) var(--dy) with calc(100% - var(--tip)) 0,
+      line to calc(100% - var(--dx)) calc(50% - var(--dy)),
+      curve to calc(100% - var(--dx)) calc(50% + var(--dy)) with 100% 50%,
+      line to calc(100% - var(--tip) + var(--dx)) calc(100% - var(--dy)),
+      curve to calc(100% - var(--tip) - var(--r)) 100% with calc(100% - var(--tip)) 100%,
+      hline to var(--r),
+      curve to 0 calc(100% - var(--r)) with 0 100%,
+      vline to var(--r),
+      curve to var(--r) 0 with 0 0,
+      close);
+    }
+    .step-arrow:last-child {
+      clip-path: shape(from var(--r) 0,
+      hline to calc(100% - var(--r)),
+      curve to 100% var(--r) with 100% 0,
+      vline to calc(100% - var(--r)),
+      curve to calc(100% - var(--r)) 100% with 100% 100%,
+      hline to var(--r),
+      curve to var(--dx) calc(100% - var(--dy)) with 0 100%,
+      line to calc(var(--tip) - var(--dx)) calc(50% + var(--dy)),
+      curve to calc(var(--tip) - var(--dx)) calc(50% - var(--dy)) with var(--tip) 50%,
+      line to var(--dx) var(--dy),
+      curve to var(--r) 0 with 0 0,
+      close);
+    }
+  }
+  .card { @apply rounded-2xl border border-slate-200 bg-white p-5; }
+  .label { @apply mb-1.5 block text-sm font-medium text-slate-700; }
+  .muted { @apply text-sm text-slate-500; }
+}

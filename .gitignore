@@ -1,0 +1,6 @@
+node_modules/
+dist/
+.DS_Store
+# 需求文件是內部規劃，只留在本機；這個 repo 是公開的
+docs/
+.claude/
